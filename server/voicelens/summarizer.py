@@ -1,7 +1,7 @@
 """AI inbox summaries: condense long messages to a single G2-friendly line.
 
-Uses the Anthropic Messages API directly over httpx — no extra package required.
-Silently skipped when ANTHROPIC_API_KEY is not set or the message is already short.
+Uses the Groq API (OpenAI-compatible) over httpx — no extra package required.
+Silently skipped when GROQ_API_KEY is not set or the message is already short.
 """
 
 from __future__ import annotations
@@ -13,14 +13,14 @@ import httpx
 
 log = logging.getLogger(__name__)
 
-_API_URL = "https://api.anthropic.com/v1/messages"
-_MODEL = "claude-haiku-4-5-20251001"
+_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+_MODEL = "llama-3.1-8b-instant"
 _MIN_LEN = 80   # characters; shorter messages are already readable on the G2
 
 
 async def summarize(text: str, kind: str) -> str | None:
     """Return a ≤10-word plain-text summary, or None if skipped."""
-    key = os.environ.get("ANTHROPIC_API_KEY", "")
+    key = os.environ.get("GROQ_API_KEY", "")
     if not key or len(text) < _MIN_LEN:
         return None
 
@@ -33,8 +33,7 @@ async def summarize(text: str, kind: str) -> str | None:
             r = await client.post(
                 _API_URL,
                 headers={
-                    "x-api-key": key,
-                    "anthropic-version": "2023-06-01",
+                    "Authorization": f"Bearer {key}",
                     "content-type": "application/json",
                 },
                 json={
@@ -45,7 +44,7 @@ async def summarize(text: str, kind: str) -> str | None:
                 timeout=8,
             )
             r.raise_for_status()
-            summary = r.json()["content"][0]["text"].strip()
+            summary = r.json()["choices"][0]["message"]["content"].strip()
             return summary if summary else None
     except Exception as exc:
         log.debug("summarizer skipped: %s", exc)
