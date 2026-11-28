@@ -180,6 +180,19 @@ class MatrixFeed:
             self._inbox.add(item)
             log.info("matrix + %s from %s: %s", item.kind, item.chat_name, item.text[:60])
 
+    # ── Auto-join ─────────────────────────────────────────────────────────────
+
+    async def _accept_invites(self, client: httpx.AsyncClient, invite_rooms: dict) -> None:
+        for room_id in invite_rooms:
+            from urllib.parse import quote
+            url = f"{self._url}/_matrix/client/v3/join/{quote(room_id, safe='')}"
+            try:
+                r = await client.post(url, headers=self._headers(), json={}, timeout=10)
+                r.raise_for_status()
+                log.info("matrix: auto-joined %s", room_id)
+            except Exception as exc:
+                log.warning("matrix: could not join %s: %s", room_id, exc)
+
     # ── Main loop ─────────────────────────────────────────────────────────────
 
     async def run(self) -> None:
@@ -198,6 +211,10 @@ class MatrixFeed:
                     continue
 
                 self._next_batch = data.get("next_batch", self._next_batch)
+
+                invite_rooms = data.get("rooms", {}).get("invite", {})
+                if invite_rooms:
+                    await self._accept_invites(client, invite_rooms)
 
                 for room_id, room in data.get("rooms", {}).get("join", {}).items():
                     self._update_room_name(room_id, room.get("state", {}).get("events", []))

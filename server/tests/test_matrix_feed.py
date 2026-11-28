@@ -203,6 +203,31 @@ async def test_room_name_from_state_event(feed_inbox):
 
 
 @pytest.mark.asyncio
+async def test_invite_rooms_are_auto_joined(feed_inbox):
+    feed = _make_feed(inbox=feed_inbox)
+    invite_room = "!invited:localhost"
+    response = {
+        "next_batch": "tok2",
+        "rooms": {
+            "invite": {invite_room: {}},
+            "join": {},
+        },
+    }
+
+    joined = []
+
+    async def fake_accept(client, invite_rooms):
+        joined.extend(invite_rooms.keys())
+
+    with patch.object(feed, "_sync", new=AsyncMock(side_effect=[response, asyncio.CancelledError()])):
+        with patch.object(feed, "_accept_invites", new=fake_accept):
+            with pytest.raises(asyncio.CancelledError):
+                await feed.run()
+
+    assert invite_room in joined
+
+
+@pytest.mark.asyncio
 async def test_sync_error_retries_instead_of_crashing(feed_inbox):
     feed = _make_feed(inbox=feed_inbox)
     good_response = _sync_response([_text_event()])
