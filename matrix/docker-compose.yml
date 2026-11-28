@@ -1,0 +1,32 @@
+services:
+  conduit:
+    image: matrixconduit/matrix-conduit:next
+    restart: unless-stopped
+    ports:
+      - "6167:6167"
+    environment:
+      CONDUIT_CONFIG: /etc/matrix-conduit/conduit.toml
+    volumes:
+      - ./conduit-data:/var/lib/matrix-conduit
+      - ./conduit.toml:/etc/matrix-conduit/conduit.toml:ro
+      - ./appservices:/etc/matrix-conduit/appservices:ro
+    networks:
+      - matrix
+
+  telegram-bridge:
+    image: dock.mau.dev/mautrix/telegram:latest
+    restart: unless-stopped
+    entrypoint: ["sh", "/bridge/startup.sh"]
+    volumes:
+      - ./telegram-bridge/data:/data
+      - ./telegram-bridge/startup.sh:/bridge/startup.sh:ro
+    env_file:
+      - ../server/.env
+    depends_on:
+      - conduit
+    networks:
+      - matrix
+
+networks:
+  matrix:
+    driver: bridge

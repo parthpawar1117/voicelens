@@ -1,0 +1,23 @@
+[global]
+server_name   = "localhost"
+address       = "0.0.0.0"
+port          = 6167
+
+database_backend = "rocksdb"
+database_path    = "/var/lib/matrix-conduit/"
+
+# 20 MB — needed for voice note uploads
+max_request_size = 20971520
+
+allow_registration = true
+allow_federation   = false
+trusted_servers    = []
+
+log = "info,conduit=debug,state_res=warn"
+
+# Use direct TCP socket IP — no reverse proxy in local dev
+ip_address_detection = "socket_address"
+
+# Appservice registrations are added here by setup.sh after the bridge
+# generates its registration.yaml. Initially empty.
+app_service_files = ["/etc/matrix-conduit/appservices/telegram.yaml"]

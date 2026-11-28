@@ -271,11 +271,34 @@ The app uses only the official Even Hub SDK, so the code is the same on hardware
 
 ## 🗺️ Roadmap
 
+### Near-term (Telegram)
+
 - [ ] **Alert bot:** important voice notes reach the glasses as G2 notifications even when VoiceLens is closed
 - [ ] **"Check" mark** on notes under 3 s, where transcription is least reliable
 - [ ] **Custom vocabulary** (names, "D2C", "FundNexus") to fix proper-noun errors
 - [ ] **Phone page** to pick watched chats
 - [ ] **Hosted server** behind an HTTPS tunnel, for real G2 hardware
+
+### Phase 2: universal messaging bus (Matrix + mautrix)
+
+The current server speaks directly to Telegram via Telethon. The next architectural step puts a **[Matrix](https://matrix.org) homeserver** in between — a lightweight self-hosted hub ([Conduit](https://conduit.rs), ~10 MB binary) that every bridge feeds into:
+
+```
+Telegram ──┐
+WhatsApp ──┤  mautrix bridges  →  Matrix homeserver  →  VoiceLens server  →  G2 glasses
+iMessage ──┤  (open source,          (Conduit)            same STT + reply
+Signal ────┤   production-grade)                          code, unchanged
+Discord ───┘
+```
+
+The G2 app and the transcription/reply pipeline don't change at all — they already talk to a generic inbox API. Swapping Telethon for the [Matrix Client-Server API](https://spec.matrix.org/latest/client-server-api/) (`/_matrix/client/v3/sync`) makes every platform's voice notes readable and replyable on the glasses. The [mautrix](https://github.com/mautrix) project has production bridges for all five platforms above.
+
+| What this unlocks | How |
+|---|---|
+| Read WhatsApp/Signal/iMessage voice notes on G2 | mautrix bridges mirror real accounts into Matrix rooms |
+| Reply as a voice note or text on any platform | Same OGG Opus pipeline, routed back through the bridge |
+| One codebase for every messaging app | G2 app talks only to Matrix; bridges handle platform quirks |
+| Self-hosted, no third-party service | Conduit runs locally alongside the VoiceLens server |
 
 ---
 

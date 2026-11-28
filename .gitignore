@@ -32,3 +32,10 @@ glasses_*.png
 
 # Personal chat ids picked for VoiceLens
 server/watched_chats.json
+
+# Matrix bridge runtime data (contains session tokens and credentials — never commit)
+matrix/telegram-bridge/data/
+matrix/conduit-data/
+matrix/appservices/
+matrix/.admin_token
+matrix/.bridge_room
