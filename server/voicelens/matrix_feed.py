@@ -87,6 +87,9 @@ class MatrixFeed:
         self._room_names: dict[str, str] = {}   # room_id → display name
         self._room_sources: dict[str, str] = {}  # room_id → "telegram"|"whatsapp"|"matrix"
         self._next_batch: str | None = None
+        # Ignore events older than 1 hour at startup — avoids flooding the inbox
+        # with the full Matrix history on first sync.
+        self._startup_cutoff_ms = int(datetime.now(timezone.utc).timestamp() * 1000) - 3_600_000
 
     # ── HTTP helpers ──────────────────────────────────────────────────────────
 
@@ -156,6 +159,7 @@ class MatrixFeed:
         if not text:
             return None
         summary = await summarize(text, "voice")
+        evt_ts = event.get("origin_server_ts", 0)
         return InboxItem(
             id=_stable_id(event["event_id"]),
             chat_id=_stable_id(room_id),
@@ -163,11 +167,12 @@ class MatrixFeed:
             kind="voice",
             text=text,
             duration=round(duration_ms / 1000, 1) if duration_ms else None,
-            received_at=_fmt_time(event.get("origin_server_ts", 0)),
+            received_at=_fmt_time(evt_ts),
             source=self._room_source(room_id),
             matrix_room_id=room_id,
             matrix_event_id=event["event_id"],
             summary=summary,
+            ts_ms=evt_ts,
         )
 
     async def _handle_text(self, event: dict, room_id: str) -> InboxItem | None:
@@ -175,6 +180,7 @@ class MatrixFeed:
         if not text:
             return None
         summary = await summarize(text, "text")
+        evt_ts = event.get("origin_server_ts", 0)
         return InboxItem(
             id=_stable_id(event["event_id"]),
             chat_id=_stable_id(room_id),
@@ -182,17 +188,22 @@ class MatrixFeed:
             kind="text",
             text=text,
             duration=None,
-            received_at=_fmt_time(event.get("origin_server_ts", 0)),
+            received_at=_fmt_time(evt_ts),
             source=self._room_source(room_id),
             matrix_room_id=room_id,
             matrix_event_id=event["event_id"],
             summary=summary,
+            ts_ms=evt_ts,
         )
 
     async def _process_event(
         self, client: httpx.AsyncClient, event: dict, room_id: str
     ) -> None:
         if event.get("type") != "m.room.message":
+            return
+        # Drop events older than 1 hour at startup to prevent inbox flooding.
+        ts_ms: int = event.get("origin_server_ts", 0)
+        if ts_ms > 0 and ts_ms < self._startup_cutoff_ms:
             return
         sender = event.get("sender", "")
         if _skip_sender(sender):

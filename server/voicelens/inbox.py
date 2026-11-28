@@ -29,6 +29,7 @@ class InboxItem:
     matrix_room_id: str | None = None   # set for Matrix-sourced items; enables Matrix reply path
     matrix_event_id: str | None = None  # original Matrix event_id; used to send read receipts
     summary: str | None = None          # AI-generated 1-liner shown in the G2 inbox snippet
+    ts_ms: int = 0                      # origin_server_ts from Matrix; used for newest-first sort
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -82,12 +83,9 @@ class Inbox:
             if smart_order is not None:
                 ordered = [best[cid] for cid in smart_order if cid in best]
             else:
-                # Order chats by their most-recent message timestamp
-                chat_order: dict[int, int] = {}
-                for idx, item in enumerate(self._items):
-                    if item.chat_id not in chat_order:
-                        chat_order[item.chat_id] = idx
-                ordered = sorted(best.values(), key=lambda i: chat_order[i.chat_id])
+                # Sort by the most-recent message timestamp for each chat (newest first).
+                # ts_ms (epoch ms from Matrix) handles midnight crossover correctly.
+                ordered = sorted(best.values(), key=lambda i: i.ts_ms, reverse=True)
 
             if self._watch_list is None:
                 return ordered[:MAX_CHATS]
