@@ -211,6 +211,7 @@ def create_app(
             draft = await reply_service().send(body.draft_id, fmt=body.format)
         except DraftNotFound as err:
             raise HTTPException(status_code=404, detail=str(err))
+        app.state.inbox.remove(draft.item_id)
         return {"sent": True, "format": draft.format, "chat_name": draft.chat_name}
 
     @app.post("/reply/cancel")

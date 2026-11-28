@@ -94,3 +94,11 @@ class Inbox:
     def get(self, item_id: int) -> InboxItem | None:
         with self._lock:
             return next((x for x in self._items if x.id == item_id), None)
+
+    def remove(self, item_id: int) -> None:
+        """Remove all items for the chat that contained item_id (replied = done)."""
+        with self._lock:
+            target = next((x for x in self._items if x.id == item_id), None)
+            if target is None:
+                return
+            self._items = [x for x in self._items if x.chat_id != target.chat_id]
