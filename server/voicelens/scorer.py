@@ -23,7 +23,7 @@ import httpx
 log = logging.getLogger(__name__)
 
 _API_URL = "https://api.groq.com/openai/v1/chat/completions"
-_MODEL = "llama-3.1-8b-instant"
+_MODEL = "qwen/qwen3.8-27b"
 _DECAY_LAMBDA = 0.5          # score halves every ~1.4 hours
 _MAX_FOLLOW_UP_BONUS = 3.0   # capped at 6 follow-ups × 0.5
 _HOUR_WINDOW = 3600          # score messages from last N seconds

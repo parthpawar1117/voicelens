@@ -14,7 +14,7 @@ import httpx
 log = logging.getLogger(__name__)
 
 _API_URL = "https://api.groq.com/openai/v1/chat/completions"
-_MODEL = "llama-3.1-8b-instant"
+_MODEL = "qwen/qwen3.8-27b"
 _MIN_LEN = 80   # characters; shorter messages are already readable on the G2
 
 
