@@ -51,7 +51,7 @@ async function draw() {
   if (content === shown) return
   shown = content
   setTranscript(content, '')
-  await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: 1, containerName: 'main', content }))
+  await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: 1, containerName: 'main', content, isEventCapture: 1 }))
 }
 
 function stopTicker() {
