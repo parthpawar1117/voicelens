@@ -33,11 +33,12 @@ class InboxItem:
         return asdict(self)
 
 
-MAX_CHATS = 20   # maximum unique chats shown on the G2 display
+MAX_MESSAGES = 20  # global cap — only the 20 newest messages kept, across all platforms
+MAX_CHATS = MAX_MESSAGES  # at most one row per chat on the G2 display
 
 
 class Inbox:
-    def __init__(self, limit: int = 200, watch_list: WatchList | None = None):
+    def __init__(self, limit: int = MAX_MESSAGES, watch_list: WatchList | None = None):
         self._limit = limit
         self._items: list[InboxItem] = []
         self._lock = threading.Lock()
