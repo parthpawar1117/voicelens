@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
+    from voicelens.scorer import SmartScorer
     from voicelens.watch_list import WatchList
 
 
@@ -38,11 +39,13 @@ MAX_CHATS = MAX_MESSAGES  # at most one row per chat on the G2 display
 
 
 class Inbox:
-    def __init__(self, limit: int = MAX_MESSAGES, watch_list: WatchList | None = None):
+    def __init__(self, limit: int = MAX_MESSAGES, watch_list: WatchList | None = None,
+                 scorer: SmartScorer | None = None):
         self._limit = limit
         self._items: list[InboxItem] = []
         self._lock = threading.Lock()
         self._watch_list = watch_list
+        self._scorer = scorer
 
     def add(self, item: InboxItem) -> None:
         with self._lock:
@@ -51,18 +54,20 @@ class Inbox:
             self._items = [item, *self._items][: self._limit]
         if self._watch_list is not None:
             self._watch_list.register(item.chat_id, item.chat_name, item.source)
+        if self._scorer is not None:
+            self._scorer.on_message(item.chat_id)
 
     def items(self) -> list[InboxItem]:
         """All items, newest first. Used internally and for reply routing."""
         with self._lock:
             return list(self._items)
 
-    def display_items(self) -> list[InboxItem]:
-        """One item per chat, newest chat first, capped at MAX_CHATS.
+    def display_items(self, smart_order: list[int] | None = None) -> list[InboxItem]:
+        """One item per chat, capped at MAX_CHATS.
 
-        Voice notes are preferred over texts within the same chat: if a voice
-        note exists in the recent history for a chat, it surfaces instead of a
-        later text — VoiceLens is voice-first.
+        If smart_order is provided (list of chat_ids ranked by scorer), items are
+        returned in that order and limited to those chats. Otherwise newest-first.
+        Voice notes are preferred over texts within the same chat.
         """
         with self._lock:
             # Pass 1: best item per chat (voice beats text, then recency)
@@ -72,16 +77,18 @@ class Inbox:
                 if prev is None:
                     best[item.chat_id] = item
                 elif prev.kind == "text" and item.kind == "voice":
-                    # upgrade text slot to voice if voice is recent enough
                     best[item.chat_id] = item
 
-            # Pass 2: order chats by their most-recent message timestamp
-            chat_order: dict[int, int] = {}  # chat_id → index of first appearance
-            for idx, item in enumerate(self._items):
-                if item.chat_id not in chat_order:
-                    chat_order[item.chat_id] = idx
+            if smart_order is not None:
+                ordered = [best[cid] for cid in smart_order if cid in best]
+            else:
+                # Order chats by their most-recent message timestamp
+                chat_order: dict[int, int] = {}
+                for idx, item in enumerate(self._items):
+                    if item.chat_id not in chat_order:
+                        chat_order[item.chat_id] = idx
+                ordered = sorted(best.values(), key=lambda i: chat_order[i.chat_id])
 
-            ordered = sorted(best.values(), key=lambda i: chat_order[i.chat_id])
             if self._watch_list is None:
                 return ordered[:MAX_CHATS]
             return [i for i in ordered if self._watch_list.allows(i.chat_id, i.kind)][:MAX_CHATS]

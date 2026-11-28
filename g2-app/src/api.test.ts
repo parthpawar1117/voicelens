@@ -3,8 +3,8 @@ import { fetchInbox } from './api'
 
 describe('fetchInbox', () => {
   it('returns the items from the server', async () => {
-    const fake = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ count: 1, items: [{ id: 1 }] }) })
-    expect(await fetchInbox('http://x', fake as unknown as typeof fetch)).toEqual([{ id: 1 }])
+    const fake = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ count: 1, items: [{ id: 1 }], smart: false }) })
+    expect(await fetchInbox('http://x', fake as unknown as typeof fetch)).toEqual({ items: [{ id: 1 }], smart: false })
     expect(fake).toHaveBeenCalledWith('http://x/inbox', expect.anything())
   })
 

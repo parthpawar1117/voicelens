@@ -40,6 +40,23 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,syste
 .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
 .dot-on{background:#34c759}
 .dot-off{background:#636366}
+/* smart mode card */
+.smart-card{background:var(--card);border-radius:16px;padding:14px 16px;margin-bottom:10px}
+.smart-row{display:flex;align-items:center;gap:12px}
+.smart-info{flex:1}
+.smart-title{font-size:15px;font-weight:600;margin-bottom:3px}
+.smart-desc{font-size:12px;color:var(--hint);line-height:1.4}
+.smart-meta{font-size:11px;color:var(--hint);margin-top:8px;min-height:14px}
+/* ios toggle */
+.toggle-wrap{position:relative;width:51px;height:31px;flex-shrink:0}
+.toggle-wrap input{opacity:0;width:0;height:0;position:absolute}
+.slider{position:absolute;inset:0;background:#3a3a3c;border-radius:34px;cursor:pointer;transition:background .2s}
+.slider::before{content:'';position:absolute;width:27px;height:27px;left:2px;bottom:2px;background:#fff;border-radius:50%;transition:transform .2s}
+input:checked + .slider{background:#34c759}
+input:checked + .slider::before{transform:translateX(20px)}
+/* rescore button */
+.rescore-btn{margin-top:10px;width:100%;padding:10px;border-radius:12px;border:none;background:var(--btn);color:var(--btn-text);font-size:13px;font-weight:600;cursor:pointer;transition:opacity .15s}
+.rescore-btn:disabled{opacity:.45;cursor:default}
 /* chat cards */
 .chat-card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px}
 .chat-top{display:flex;align-items:center;gap:8px;margin-bottom:11px}
@@ -81,13 +98,84 @@ html,body{background:var(--bg);color:var(--text);font-family:-apple-system,syste
 </div>
 
 <div class="section">
-  <div class="section-label">Notification Settings</div>
+  <div class="section-label">Smart Notifications</div>
+  <div class="smart-card">
+    <div class="smart-row">
+      <div class="smart-info">
+        <div class="smart-title">AI Priority Inbox</div>
+        <div class="smart-desc">Scores your last hour of messages across all platforms. Top 20 shown on glasses, ranked by urgency. Score decays over time so fresh messages can surface.</div>
+      </div>
+      <label class="toggle-wrap">
+        <input type="checkbox" id="smart-toggle" onchange="toggleSmart(this.checked)">
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div class="smart-meta" id="smart-meta"></div>
+    <button class="rescore-btn" id="rescore-btn" onclick="rescore()" disabled>Refresh Scores</button>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-label">Per-Chat Filters</div>
   <div id="chats"><div class="spinner">Loading…</div></div>
 </div>
 
 <script>
 const tg = window.Telegram?.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
+
+// ── Smart Mode ────────────────────────────────────────────────────────────────
+let _smartEnabled = false;
+
+function setSmartUi(enabled, meta) {
+  _smartEnabled = enabled;
+  document.getElementById('smart-toggle').checked = enabled;
+  document.getElementById('rescore-btn').disabled = !enabled;
+  const metaEl = document.getElementById('smart-meta');
+  if (meta) metaEl.textContent = meta;
+  else metaEl.textContent = enabled ? 'Active — glasses show AI-ranked inbox' : '';
+}
+
+async function loadSmartMode() {
+  try {
+    const r = await fetch('/smart-mode');
+    const d = await r.json();
+    setSmartUi(d.enabled, null);
+  } catch { /* ignore */ }
+}
+
+async function toggleSmart(on) {
+  const btn = document.getElementById('rescore-btn');
+  btn.disabled = true;
+  const metaEl = document.getElementById('smart-meta');
+  metaEl.textContent = on ? 'Scoring messages…' : 'Disabling…';
+  try {
+    const r = await fetch('/smart-mode', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ enabled: on }),
+    });
+    const d = await r.json();
+    setSmartUi(d.enabled, d.enabled ? 'Scored — glasses now show AI-ranked inbox' : '');
+  } catch {
+    metaEl.textContent = 'Error — try again';
+    document.getElementById('smart-toggle').checked = _smartEnabled;
+    btn.disabled = !_smartEnabled;
+  }
+}
+
+async function rescore() {
+  const btn = document.getElementById('rescore-btn');
+  btn.disabled = true;
+  document.getElementById('smart-meta').textContent = 'Re-scoring…';
+  try {
+    await fetch('/smart-mode/rescore', { method: 'POST' });
+    document.getElementById('smart-meta').textContent = 'Scores refreshed';
+  } catch {
+    document.getElementById('smart-meta').textContent = 'Error refreshing scores';
+  }
+  btn.disabled = false;
+}
 
 const CHIPS = [
   { key: 'all',   label: 'All' },
@@ -149,6 +237,7 @@ async function loadChats() {
 }
 
 loadChats();
+loadSmartMode();
 setInterval(loadChats, 5000);
 </script>
 </body>

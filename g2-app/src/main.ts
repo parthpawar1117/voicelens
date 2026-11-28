@@ -42,12 +42,13 @@ let items: Item[] = []
 let nav: Nav = initialNav(items)
 let shown = ''
 let online = false
+let smart = false
 let chunks: Uint8Array[] = []
 let ticker: number | null = null
 
 async function draw() {
   void reportUiState(SERVER_URL, nav)
-  const content = online ? render(nav, items) : `VoiceLens\n\nCan't reach the VoiceLens server\n${SERVER_URL}\n\nStart it: server/run.py`
+  const content = online ? render(nav, items, smart) : `VoiceLens\n\nCan't reach the VoiceLens server\n${SERVER_URL}\n\nStart it: server/run.py`
   if (content === shown) return
   shown = content
   setTranscript(content, '')
@@ -113,10 +114,11 @@ function dispatch(input: Gesture | AppEvent) {
 async function poll() {
   const latest = await fetchInbox(SERVER_URL)
   online = latest !== null
-  setStatus(online ? 'listening' : 'error', online ? `Connected · ${latest!.length} messages` : `Server offline: ${SERVER_URL}`)
+  setStatus(online ? 'listening' : 'error', online ? `Connected · ${latest!.items.length} messages` : `Server offline: ${SERVER_URL}`)
   if (latest) {
     const wasEmpty = items.length === 0
-    items = latest
+    items = latest.items
+    smart = latest.smart
     if (wasEmpty && nav.selectedId === null) nav = initialNav(items)
   }
   await draw()

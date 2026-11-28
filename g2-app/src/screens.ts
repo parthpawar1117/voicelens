@@ -54,13 +54,14 @@ function kindLabel(item: Item): string {
   return `voice ${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}`
 }
 
-export function inboxScreen(items: Item[], selectedId: number | null): string {
+export function inboxScreen(items: Item[], selectedId: number | null, smart = false): string {
   if (items.length === 0) {
     return ['VoiceLens', '', 'No messages yet.', 'Texts and voice notes from your', 'picked chats will appear here.'].join('\n')
   }
   const selected = Math.max(0, items.findIndex(i => i.id === selectedId))
   const start = Math.min(Math.max(0, selected - (ROWS_PER_SCREEN - 1)), Math.max(0, items.length - ROWS_PER_SCREEN))
-  const lines = [`VoiceLens | ${items.length} message${items.length === 1 ? '' : 's'}`]
+  const tag = smart ? ' SMART' : ''
+  const lines = [`VoiceLens${tag} | ${items.length} message${items.length === 1 ? '' : 's'}`]
   for (const [offset, item] of items.slice(start, start + ROWS_PER_SCREEN).entries()) {
     const mark = start + offset === selected ? '>' : ' '
     lines.push(`${mark} ${sourceBadge(item)} ${clip(item.chat_name, 14).padEnd(14)} ${kindLabel(item).padEnd(10)}  ${item.received_at}`)

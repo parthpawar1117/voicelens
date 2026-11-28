@@ -93,13 +93,15 @@ export async function reportUiState(
   }
 }
 
+export interface InboxResult { items: Item[]; smart: boolean }
+
 /** Newest-first inbox items, or null if the server can't be reached. */
-export async function fetchInbox(base: string, fetchFn: typeof fetch = fetch): Promise<Item[] | null> {
+export async function fetchInbox(base: string, fetchFn: typeof fetch = fetch): Promise<InboxResult | null> {
   try {
     const res = await fetchFn(`${base}/inbox`, { cache: 'no-store' })
     if (!res.ok) return null
-    const body = (await res.json()) as { items: Item[] }
-    return body.items
+    const body = (await res.json()) as { items: Item[]; smart?: boolean }
+    return { items: body.items, smart: body.smart ?? false }
   } catch {
     return null
   }

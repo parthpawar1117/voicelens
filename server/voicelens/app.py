@@ -16,6 +16,7 @@ from voicelens.inbox import Inbox
 from voicelens.matrix_sender import MatrixSender
 from voicelens.reply import DraftNotFound, NotAllowed, ReplyService
 from voicelens.mini_app import MINI_APP_HTML
+from voicelens.scorer import SmartScorer
 from voicelens.watch_list import FILTERS, WatchList
 
 log = logging.getLogger(__name__)
@@ -57,17 +58,23 @@ class SetFilter(BaseModel):
     filter: str
 
 
+class SetSmartMode(BaseModel):
+    enabled: bool
+
+
 def create_app(
     inbox: Inbox,
     replies: ReplyService | None = None,
     matrix_sender: MatrixSender | None = None,
     watch_list: WatchList | None = None,
+    scorer: SmartScorer | None = None,
 ) -> FastAPI:
     app = FastAPI(title="VoiceLens")
     app.state.inbox = inbox
     app.state.replies = replies
     app.state.matrix_sender = matrix_sender
     app.state.watch_list = watch_list
+    app.state.scorer = scorer
     app.add_middleware(
         CORSMiddleware,
         allow_origins=DEV_ORIGINS,
@@ -85,8 +92,36 @@ def create_app(
 
     @app.get("/inbox")
     def list_inbox() -> dict:
-        items = [x.to_dict() for x in app.state.inbox.display_items()]
-        return {"count": len(items), "items": items}
+        sc: SmartScorer | None = app.state.scorer
+        smart_order = sc.sorted_chat_ids() if sc else None
+        items = [x.to_dict() for x in app.state.inbox.display_items(smart_order=smart_order)]
+        return {"count": len(items), "items": items, "smart": bool(smart_order is not None)}
+
+    @app.get("/smart-mode")
+    def get_smart_mode() -> dict:
+        sc: SmartScorer | None = app.state.scorer
+        return {"enabled": sc.enabled if sc else False}
+
+    @app.post("/smart-mode")
+    async def set_smart_mode(body: SetSmartMode) -> dict:
+        sc: SmartScorer | None = app.state.scorer
+        if sc is None:
+            raise HTTPException(status_code=503, detail="Scorer not available")
+        if body.enabled:
+            await sc.enable(app.state.inbox)
+        else:
+            sc.disable()
+        return {"enabled": sc.enabled}
+
+    @app.post("/smart-mode/rescore")
+    async def rescore() -> dict:
+        sc: SmartScorer | None = app.state.scorer
+        if sc is None:
+            raise HTTPException(status_code=503, detail="Scorer not available")
+        if not sc.enabled:
+            raise HTTPException(status_code=400, detail="Smart mode is not enabled")
+        await sc.rescore(app.state.inbox)
+        return {"rescored": True}
 
     # What the glasses are showing, reported by the G2 app after each redraw.
     # Lets the dev dashboard follow the glasses and jump to a message safely.

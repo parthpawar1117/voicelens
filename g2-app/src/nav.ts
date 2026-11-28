@@ -132,7 +132,7 @@ export function reduce(s: Nav, input: Gesture | AppEvent, items: Item[]): Nav {
 
 const formatName = (f: ReplyFormat) => (f === 'text' ? 'text' : 'voice')
 
-export function render(s: Nav, items: Item[]): string {
+export function render(s: Nav, items: Item[], smart = false): string {
   const item = items.find(i => i.id === s.selectedId)
   const to = s.reply?.chatName ?? item?.chat_name ?? ''
   switch (s.screen) {
@@ -157,5 +157,5 @@ export function render(s: Nav, items: Item[]): string {
     case 'error':
       return ['Reply not sent', '', ...wrap(s.error ?? 'Something went wrong', LINE_CHARS).slice(0, 4), '', 'tap: back to message'].join('\n')
   }
-  return inboxScreen(items, s.selectedId)
+  return inboxScreen(items, s.selectedId, smart)
 }
