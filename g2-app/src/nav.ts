@@ -26,11 +26,13 @@ export interface Nav {
   selectedId: number | null
   page: number
   reply?: ReplyDraft & { countdown: number }
+  suggestion?: ReplyDraft | null  // undefined=loading, null=none available, ReplyDraft=ready
   error?: string
 }
 
 export type AppEvent =
   | { type: 'draft'; draft: ReplyDraft }
+  | { type: 'suggest'; suggestion: ReplyDraft | null }
   | { type: 'tick' }
   | { type: 'sent' }
   | { type: 'done' }
@@ -55,6 +57,8 @@ function onEvent(s: Nav, e: AppEvent): Nav {
   switch (e.type) {
     case 'draft':
       return s.screen === 'thinking' ? { ...s, screen: 'confirm', reply: { ...e.draft, countdown: COUNTDOWN_S } } : s
+    case 'suggest':
+      return s.screen === 'message' ? { ...s, suggestion: e.suggestion } : s
     case 'tick':
       if (s.screen !== 'confirm' || !s.reply) return s
       return s.reply.countdown <= 1 ? { ...s, screen: 'sending' } : { ...s, reply: { ...s.reply, countdown: s.reply.countdown - 1 } }
@@ -76,7 +80,7 @@ export function reduce(s: Nav, input: Gesture | AppEvent, items: Item[]): Nav {
       switch (g) {
         case 'swipe_down': return moveSelection(s, items, +1)
         case 'swipe_up': return moveSelection(s, items, -1)
-        case 'tap': return s.selectedId === null ? s : { screen: 'message', selectedId: s.selectedId, page: 0 }
+        case 'tap': return s.selectedId === null ? s : { screen: 'message', selectedId: s.selectedId, page: 0, suggestion: undefined }
         // Never exit from here: one misplaced double tap closed the whole app.
         case 'double_tap': return { ...s, selectedId: items[0]?.id ?? null }
         default: return s
@@ -90,8 +94,10 @@ export function reduce(s: Nav, input: Gesture | AppEvent, items: Item[]): Nav {
         case 'swipe_down': return { ...s, page: Math.min(s.page + 1, last) }
         case 'swipe_up': return { ...s, page: Math.max(s.page - 1, 0) }
         case 'double_tap': return { screen: 'inbox', selectedId: s.selectedId, page: 0 }
-        case 'long_press':
-        case 'tap': return { screen: 'recording', selectedId: s.selectedId, page: 0 }
+        case 'long_press': return { screen: 'recording', selectedId: s.selectedId, page: 0 }
+        case 'tap':
+          if (s.suggestion) return { ...s, screen: 'confirm', reply: { ...s.suggestion, countdown: COUNTDOWN_S } }
+          return { screen: 'recording', selectedId: s.selectedId, page: 0 }
         default: return s
       }
     }
@@ -131,7 +137,7 @@ export function render(s: Nav, items: Item[]): string {
   const to = s.reply?.chatName ?? item?.chat_name ?? ''
   switch (s.screen) {
     case 'message':
-      if (item) return messageScreen(item, s.page)
+      if (item) return messageScreen(item, s.page, s.suggestion?.text ?? null)
       break
     case 'recording':
       return [`Reply to ${to}`, '', '(o) Recording... speak now', '', 'release (or tap) to finish', 'dbl-tap: cancel'].join('\n')

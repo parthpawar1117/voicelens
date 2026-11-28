@@ -30,6 +30,20 @@ async function errorMessage(res: Response): Promise<string> {
 const post = (fetchFn: typeof fetch, url: string, body: unknown) =>
   fetchFn(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
+export type SuggestResult = { ok: true; draft: ReplyDraft } | { ok: false }
+
+/** Ask the server for an AI-drafted reply; silently returns ok:false on any failure. */
+export async function suggestReply(base: string, itemId: number, fetchFn: typeof fetch = fetch): Promise<SuggestResult> {
+  try {
+    const res = await post(fetchFn, `${base}/reply/suggest`, { item_id: itemId })
+    if (!res.ok) return { ok: false }
+    const d = (await res.json()) as { draft_id: string; text: string; chat_name: string }
+    return { ok: true, draft: { draftId: d.draft_id, text: d.text, format: 'text', chatName: d.chat_name } }
+  } catch {
+    return { ok: false }
+  }
+}
+
 export type PrepareResult = { ok: true; draft: ReplyDraft } | { ok: false; message: string }
 
 /** Upload your recording; get back what Whisper heard, as a draft to confirm. */

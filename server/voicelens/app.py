@@ -35,6 +35,10 @@ class PrepareReply(BaseModel):
     audio_b64: str  # G2 mic audio: 16 kHz mono s16le, base64
 
 
+class SuggestReply(BaseModel):
+    item_id: int
+
+
 class SendReply(BaseModel):
     draft_id: str
     format: Literal["voice", "text"]
@@ -135,6 +139,19 @@ def create_app(
         if app.state.replies is None:
             raise HTTPException(status_code=503, detail="Replies need the Telegram server (server/run.py)")
         return app.state.replies
+
+    @app.post("/reply/suggest")
+    async def suggest_reply_endpoint(body: SuggestReply) -> dict:
+        svc = reply_service()
+        try:
+            draft = await svc.suggest(item_id=body.item_id)
+        except DraftNotFound as err:
+            raise HTTPException(status_code=404, detail=str(err))
+        except NotAllowed as err:
+            raise HTTPException(status_code=403, detail=str(err))
+        except ValueError as err:
+            raise HTTPException(status_code=422, detail=str(err))
+        return {"draft_id": draft.id, "text": draft.text, "chat_name": draft.chat_name}
 
     @app.post("/reply/prepare")
     async def prepare_reply(body: PrepareReply) -> dict:

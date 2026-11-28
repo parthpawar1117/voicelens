@@ -17,6 +17,8 @@ from typing import Literal
 
 import imageio_ffmpeg
 
+from voicelens.summarizer import suggest_reply
+
 Format = Literal["voice", "text"]
 SAMPLE_RATE = 16_000
 
@@ -77,6 +79,29 @@ class ReplyService:
         self._matrix = matrix
         self._tmp = Path(tmp_dir) if tmp_dir else Path(tempfile.gettempdir())
         self._drafts: dict[str, Draft] = {}
+
+    async def suggest(self, *, item_id: int) -> Draft:
+        """Generate an AI-drafted text reply without requiring audio."""
+        item = self._inbox.get(item_id)
+        if item is None:
+            raise DraftNotFound(f"message {item_id} is not in the inbox")
+        if item.matrix_room_id is None and item.chat_id not in self._watched:
+            raise NotAllowed("replies only go to chats you picked")
+        text = await suggest_reply(item.text, item.kind)
+        if not text:
+            raise ValueError("no suggestion available")
+        draft = Draft(
+            id=uuid.uuid4().hex[:12],
+            item_id=item.id,
+            chat_id=item.chat_id,
+            chat_name=item.chat_name,
+            format="text",
+            text=text,
+            pcm=b"",
+            matrix_room_id=item.matrix_room_id,
+        )
+        self._drafts[draft.id] = draft
+        return draft
 
     async def prepare(self, *, item_id: int, pcm: bytes) -> Draft:
         item = self._inbox.get(item_id)

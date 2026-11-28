@@ -5,7 +5,7 @@ import {
   CreateStartUpPageContainer,
   TextContainerUpgrade,
 } from '@evenrealities/even_hub_sdk'
-import { cancelReply, fetchInbox, prepareReply, reportUiState, sendReply, SERVER_URL } from './api'
+import { cancelReply, fetchInbox, prepareReply, reportUiState, sendReply, suggestReply, SERVER_URL } from './api'
 import { classifyGesture, type Gesture } from './gestures'
 import { initialNav, reduce, render, type AppEvent, type Nav } from './nav'
 import type { Item } from './screens'
@@ -81,6 +81,14 @@ async function onTransition(prev: Nav, next: Nav) {
   if (prev.screen === 'confirm') stopTicker()
   if (prev.screen === 'confirm' && next.screen === 'message' && prev.reply) {
     void cancelReply(SERVER_URL, prev.reply.draftId) // double tap during the countdown
+  }
+  if (next.screen === 'message' && prev.screen !== 'message') {
+    // Kick off AI suggestion in the background; dispatch result when ready.
+    if (next.selectedId !== null) {
+      void suggestReply(SERVER_URL, next.selectedId).then(result => {
+        dispatch({ type: 'suggest', suggestion: result.ok ? result.draft : null })
+      })
+    }
   }
   if (next.screen === 'sending' && next.reply) {
     const ok = await sendReply(SERVER_URL, next.reply.draftId, next.reply.format)

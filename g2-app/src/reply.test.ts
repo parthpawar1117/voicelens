@@ -3,7 +3,7 @@ import { reduce, render, type Nav } from './nav'
 import { LINE_CHARS, SCREEN_LINES, type Item } from './screens'
 
 const items: Item[] = [
-  { id: 10, chat_name: 'Mom', kind: 'text', text: 'Where are you?', duration: null, received_at: '21:00', source: null },
+  { id: 10, chat_name: 'Mom', kind: 'text', text: 'Where are you?', summary: null, duration: null, received_at: '21:00', source: null },
 ]
 const onMessage: Nav = { screen: 'message', selectedId: 10, page: 0 }
 const draft = { draftId: 'd1', text: 'Ten minutes, almost home.', format: 'text' as const, chatName: 'Mom' }

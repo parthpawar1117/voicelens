@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { initialNav, reduce, render, type Nav } from './nav'
 import type { Item } from './screens'
 
-const mk = (id: number, text = 'hi'): Item => ({ id, chat_name: `Chat ${id}`, kind: 'text', text, duration: null, received_at: '21:00', source: null })
+const mk = (id: number, text = 'hi'): Item => ({ id, chat_name: `Chat ${id}`, kind: 'text', text, summary: null, duration: null, received_at: '21:00', source: null })
 const items = [mk(3), mk(2), mk(1)] // newest first
 
 describe('inbox navigation', () => {
@@ -62,7 +62,7 @@ describe('message navigation', () => {
 
 describe('render', () => {
   it('draws the inbox or the open message', () => {
-    expect(render({ screen: 'inbox', selectedId: 3, page: 0 }, items)).toContain('> Chat 3')
+    expect(render({ screen: 'inbox', selectedId: 3, page: 0 }, items)).toMatch(/^>.*Chat 3/m)
     expect(render({ screen: 'message', selectedId: 2, page: 0 }, items)).toContain('Chat 2 | text')
   })
 })
