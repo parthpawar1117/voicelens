@@ -22,6 +22,7 @@ from typing import Any
 import httpx
 
 from voicelens.inbox import Inbox, InboxItem
+from voicelens.summarizer import summarize
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +32,8 @@ ADMIN_USER = "@admin:localhost"
 BRIDGE_BOTS = {
     "@telegrambot:localhost": "telegram",
     "@whatsappbot:localhost": "whatsapp",
+    "@discordbot:localhost": "discord",
+    "@slackbot:localhost": "slack",
 }
 
 
@@ -152,6 +155,7 @@ class MatrixFeed:
             path.unlink(missing_ok=True)
         if not text:
             return None
+        summary = await summarize(text, "voice")
         return InboxItem(
             id=_stable_id(event["event_id"]),
             chat_id=_stable_id(room_id),
@@ -162,12 +166,15 @@ class MatrixFeed:
             received_at=_fmt_time(event.get("origin_server_ts", 0)),
             source=self._room_source(room_id),
             matrix_room_id=room_id,
+            matrix_event_id=event["event_id"],
+            summary=summary,
         )
 
-    def _handle_text(self, event: dict, room_id: str) -> InboxItem | None:
+    async def _handle_text(self, event: dict, room_id: str) -> InboxItem | None:
         text = (event.get("content", {}).get("body") or "").strip()
         if not text:
             return None
+        summary = await summarize(text, "text")
         return InboxItem(
             id=_stable_id(event["event_id"]),
             chat_id=_stable_id(room_id),
@@ -178,6 +185,8 @@ class MatrixFeed:
             received_at=_fmt_time(event.get("origin_server_ts", 0)),
             source=self._room_source(room_id),
             matrix_room_id=room_id,
+            matrix_event_id=event["event_id"],
+            summary=summary,
         )
 
     async def _process_event(
@@ -193,7 +202,7 @@ class MatrixFeed:
             if msgtype in ("m.audio", "m.file"):
                 item = await self._handle_audio(client, event, room_id)
             elif msgtype == "m.text":
-                item = self._handle_text(event, room_id)
+                item = await self._handle_text(event, room_id)
             else:
                 return
         except Exception as exc:

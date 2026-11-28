@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import base64
 import binascii
+import logging
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from voicelens.inbox import Inbox
+from voicelens.matrix_sender import MatrixSender
 from voicelens.reply import DraftNotFound, NotAllowed, ReplyService
+
+log = logging.getLogger(__name__)
 
 
 class UiState(BaseModel):
@@ -42,10 +46,15 @@ class CancelReply(BaseModel):
 DEV_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 
-def create_app(inbox: Inbox, replies: ReplyService | None = None) -> FastAPI:
+def create_app(
+    inbox: Inbox,
+    replies: ReplyService | None = None,
+    matrix_sender: MatrixSender | None = None,
+) -> FastAPI:
     app = FastAPI(title="VoiceLens")
     app.state.inbox = inbox
     app.state.replies = replies
+    app.state.matrix_sender = matrix_sender
     app.add_middleware(
         CORSMiddleware,
         allow_origins=DEV_ORIGINS,
@@ -76,10 +85,18 @@ def create_app(inbox: Inbox, replies: ReplyService | None = None) -> FastAPI:
         return state
 
     @app.get("/inbox/{item_id}")
-    def get_item(item_id: int) -> dict:
+    async def get_item(item_id: int, bg: BackgroundTasks) -> dict:
         item = app.state.inbox.get(item_id)
         if item is None:
             raise HTTPException(status_code=404, detail="Message not in the inbox")
+        sender: MatrixSender | None = app.state.matrix_sender
+        if sender and item.matrix_room_id and item.matrix_event_id:
+            async def _receipt() -> None:
+                try:
+                    await sender.mark_read(item.matrix_room_id, item.matrix_event_id)
+                except Exception as exc:
+                    log.debug("read receipt failed: %s", exc)
+            bg.add_task(_receipt)
         return item.to_dict()
 
     def reply_service() -> ReplyService:

@@ -23,6 +23,8 @@ class InboxItem:
     source: str | None = None           # "telegram" / "local" / "matrix" for voice notes
     language: str | None = None         # detected language of a voice note
     matrix_room_id: str | None = None   # set for Matrix-sourced items; enables Matrix reply path
+    matrix_event_id: str | None = None  # original Matrix event_id; used to send read receipts
+    summary: str | None = None          # AI-generated 1-liner shown in the G2 inbox snippet
 
     def to_dict(self) -> dict:
         return asdict(self)

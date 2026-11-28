@@ -28,6 +28,16 @@ class MatrixSender:
     def _room_url(self, room_id: str, suffix: str) -> str:
         return f"{self._url}/_matrix/client/v3/rooms/{quote(room_id, safe='')}{suffix}"
 
+    async def mark_read(self, room_id: str, event_id: str) -> None:
+        async with httpx.AsyncClient() as client:
+            r = await client.post(
+                self._room_url(room_id, f"/receipt/m.read/{quote(event_id, safe='')}"),
+                headers=self._headers(),
+                json={},
+                timeout=10,
+            )
+            r.raise_for_status()
+
     async def send_text(self, room_id: str, text: str) -> None:
         txn = uuid.uuid4().hex
         async with httpx.AsyncClient() as client:

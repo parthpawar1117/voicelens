@@ -13,6 +13,7 @@ export interface Item {
   chat_name: string
   kind: 'voice' | 'text'
   text: string
+  summary: string | null
   duration: number | null
   received_at: string
   source: string | null
@@ -42,6 +43,8 @@ const clip = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n - 3) + 
 function sourceBadge(item: Item): string {
   if (item.source === 'telegram') return '[TG]'
   if (item.source === 'whatsapp') return '[WA]'
+  if (item.source === 'discord') return '[DC]'
+  if (item.source === 'slack') return '[SL]'
   return '    '
 }
 
@@ -61,7 +64,8 @@ export function inboxScreen(items: Item[], selectedId: number | null): string {
   for (const [offset, item] of items.slice(start, start + ROWS_PER_SCREEN).entries()) {
     const mark = start + offset === selected ? '>' : ' '
     lines.push(`${mark} ${sourceBadge(item)} ${clip(item.chat_name, 14).padEnd(14)} ${kindLabel(item).padEnd(10)}  ${item.received_at}`)
-    lines.push(`    ${clip(item.text.replace(/\s+/g, ' '), LINE_CHARS - 4)}`)
+    const snippet = (item.summary || item.text).replace(/\s+/g, ' ')
+    lines.push(`    ${clip(snippet, LINE_CHARS - 4)}`)
   }
   lines.push('swipe: move | tap: open')
   return lines.join('\n')

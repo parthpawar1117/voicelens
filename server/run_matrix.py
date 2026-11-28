@@ -65,7 +65,8 @@ async def main() -> None:
     )
 
     server = uvicorn.Server(uvicorn.Config(
-        create_app(inbox, replies=replies), host="127.0.0.1", port=settings.port, log_level="warning",
+        create_app(inbox, replies=replies, matrix_sender=matrix_sender),
+        host="127.0.0.1", port=settings.port, log_level="warning",
     ))
 
     print(f"Inbox API  →  http://127.0.0.1:{settings.port}/inbox")
