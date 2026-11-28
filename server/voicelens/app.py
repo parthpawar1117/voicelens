@@ -9,11 +9,13 @@ from typing import Literal
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from voicelens.inbox import Inbox
 from voicelens.matrix_sender import MatrixSender
 from voicelens.reply import DraftNotFound, NotAllowed, ReplyService
+from voicelens.mini_app import MINI_APP_HTML
 from voicelens.watch_list import FILTERS, WatchList
 
 log = logging.getLogger(__name__)
@@ -72,6 +74,10 @@ def create_app(
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/app", response_class=HTMLResponse)
+    def mini_app() -> str:
+        return MINI_APP_HTML
 
     @app.get("/inbox")
     def list_inbox() -> dict:
