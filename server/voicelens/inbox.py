@@ -28,8 +28,11 @@ class InboxItem:
         return asdict(self)
 
 
+MAX_CHATS = 20   # maximum unique chats shown on the G2 display
+
+
 class Inbox:
-    def __init__(self, limit: int = 50):
+    def __init__(self, limit: int = 200):
         self._limit = limit
         self._items: list[InboxItem] = []
         self._lock = threading.Lock()
@@ -41,8 +44,36 @@ class Inbox:
             self._items = [item, *self._items][: self._limit]
 
     def items(self) -> list[InboxItem]:
+        """All items, newest first. Used internally and for reply routing."""
         with self._lock:
             return list(self._items)
+
+    def display_items(self) -> list[InboxItem]:
+        """One item per chat, newest chat first, capped at MAX_CHATS.
+
+        Voice notes are preferred over texts within the same chat: if a voice
+        note exists in the recent history for a chat, it surfaces instead of a
+        later text — VoiceLens is voice-first.
+        """
+        with self._lock:
+            # Pass 1: best item per chat (voice beats text, then recency)
+            best: dict[int, InboxItem] = {}
+            for item in self._items:          # newest → oldest
+                prev = best.get(item.chat_id)
+                if prev is None:
+                    best[item.chat_id] = item
+                elif prev.kind == "text" and item.kind == "voice":
+                    # upgrade text slot to voice if voice is recent enough
+                    best[item.chat_id] = item
+
+            # Pass 2: order chats by their most-recent message timestamp
+            chat_order: dict[int, int] = {}  # chat_id → index of first appearance
+            for idx, item in enumerate(self._items):
+                if item.chat_id not in chat_order:
+                    chat_order[item.chat_id] = idx
+
+            ordered = sorted(best.values(), key=lambda i: chat_order[i.chat_id])
+            return ordered[:MAX_CHATS]
 
     def get(self, item_id: int) -> InboxItem | None:
         with self._lock:

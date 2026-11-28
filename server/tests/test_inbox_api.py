@@ -13,17 +13,27 @@ def client_with(*items):
     return TestClient(create_app(inbox))
 
 
-def it(i, kind="text", text="hi"):
-    return InboxItem(id=i, chat_id=1, chat_name="Rahul", kind=kind, text=text,
+def it(i, kind="text", text="hi", chat_id=None):
+    return InboxItem(id=i, chat_id=chat_id if chat_id is not None else i,
+                     chat_name="Rahul", kind=kind, text=text,
                      duration=6 if kind == "voice" else None, received_at="21:00")
 
 
-def test_inbox_lists_items_newest_first_with_a_count():
-    r = client_with(it(1), it(2, kind="voice", text="Meeting at 5")).get("/inbox")
+def test_inbox_shows_one_item_per_chat():
+    # Two different chats → both appear; newest chat first
+    r = client_with(it(1, chat_id=10), it(2, chat_id=20)).get("/inbox")
     assert r.status_code == 200
     body = r.json()
     assert body["count"] == 2
-    assert [x["id"] for x in body["items"]] == [2, 1]
+    assert [x["id"] for x in body["items"]] == [2, 1]  # chat 20 first (most recent)
+
+
+def test_inbox_deduplicates_same_chat_preferring_voice():
+    # Same chat: one text, one voice → only voice surfaces
+    r = client_with(it(1, kind="voice", text="voice", chat_id=10),
+                    it(2, kind="text", text="text after", chat_id=10)).get("/inbox")
+    body = r.json()
+    assert body["count"] == 1
     assert body["items"][0]["kind"] == "voice"
 
 

@@ -59,7 +59,7 @@ def create_app(inbox: Inbox, replies: ReplyService | None = None) -> FastAPI:
 
     @app.get("/inbox")
     def list_inbox() -> dict:
-        items = [x.to_dict() for x in app.state.inbox.items()]
+        items = [x.to_dict() for x in app.state.inbox.display_items()]
         return {"count": len(items), "items": items}
 
     # What the glasses are showing, reported by the G2 app after each redraw.
