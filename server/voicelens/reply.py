@@ -48,6 +48,7 @@ class Draft:
     format: Format
     text: str
     pcm: bytes = field(repr=False)
+    matrix_room_id: str | None = None   # set when the original message came via Matrix
 
 
 class ReplyService:
@@ -55,10 +56,25 @@ class ReplyService:
 
     The 3-second undo lives on the glasses: they call send() only after the
     countdown, or cancel() on a double tap. A draft is sent at most once.
+
+    Routing: if the original message arrived via Matrix (matrix_room_id is set),
+    the reply goes back through MatrixSender — the bridge converts it to the
+    platform's native format (Telegram voice note, WhatsApp voice note, etc.).
+    Otherwise the reply goes through the Telethon client directly.
     """
 
-    def __init__(self, *, inbox, stt, telegram, watched: set[int], tmp_dir: Path | None = None):
+    def __init__(
+        self,
+        *,
+        inbox,
+        stt,
+        telegram,
+        watched: set[int],
+        matrix=None,          # MatrixSender instance; None when Matrix isn't configured
+        tmp_dir: Path | None = None,
+    ):
         self._inbox, self._stt, self._tg, self._watched = inbox, stt, telegram, watched
+        self._matrix = matrix
         self._tmp = Path(tmp_dir) if tmp_dir else Path(tempfile.gettempdir())
         self._drafts: dict[str, Draft] = {}
 
@@ -66,13 +82,23 @@ class ReplyService:
         item = self._inbox.get(item_id)
         if item is None:
             raise DraftNotFound(f"message {item_id} is not in the inbox")
-        if item.chat_id not in self._watched:
+        # Matrix-sourced items are always replyable (the bridge is the user's own account).
+        # Telethon-sourced items require the chat to be in the watched set.
+        if item.matrix_room_id is None and item.chat_id not in self._watched:
             raise NotAllowed("replies only go to chats you picked")
         text = (await self._stt(pcm)).strip()
         if not text:
             raise ValueError("didn't catch any speech, try again")
-        draft = Draft(id=uuid.uuid4().hex[:12], item_id=item.id, chat_id=item.chat_id,
-                      chat_name=item.chat_name, format=default_format(item.kind), text=text, pcm=pcm)
+        draft = Draft(
+            id=uuid.uuid4().hex[:12],
+            item_id=item.id,
+            chat_id=item.chat_id,
+            chat_name=item.chat_name,
+            format=default_format(item.kind),
+            text=text,
+            pcm=pcm,
+            matrix_room_id=item.matrix_room_id,
+        )
         self._drafts[draft.id] = draft
         return draft
 
@@ -80,6 +106,27 @@ class ReplyService:
         draft = self._drafts.pop(draft_id, None)  # pop first: at most one send
         if draft is None:
             raise DraftNotFound("draft already sent, cancelled or unknown")
+        if draft.matrix_room_id:
+            await self._send_via_matrix(draft, fmt)
+        else:
+            await self._send_via_telethon(draft, fmt)
+        draft.format = fmt
+        return draft
+
+    async def _send_via_matrix(self, draft: Draft, fmt: Format) -> None:
+        if self._matrix is None:
+            raise RuntimeError("Matrix sender not configured")
+        room_id = draft.matrix_room_id
+        if fmt == "voice":
+            ogg = pcm_to_ogg_opus(draft.pcm, self._tmp / f"reply_{draft.id}.ogg")
+            try:
+                await self._matrix.send_voice(room_id, ogg)
+            finally:
+                ogg.unlink(missing_ok=True)
+        else:
+            await self._matrix.send_text(room_id, draft.text)
+
+    async def _send_via_telethon(self, draft: Draft, fmt: Format) -> None:
         if fmt == "voice":
             ogg = pcm_to_ogg_opus(draft.pcm, self._tmp / f"reply_{draft.id}.ogg")
             try:
@@ -88,8 +135,6 @@ class ReplyService:
                 ogg.unlink(missing_ok=True)
         else:
             await self._tg.send_text(draft.chat_id, draft.text, reply_to=draft.item_id)
-        draft.format = fmt
-        return draft
 
     def cancel(self, draft_id: str) -> None:
         self._drafts.pop(draft_id, None)

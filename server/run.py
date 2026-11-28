@@ -30,6 +30,7 @@ from voicelens.inbox import Inbox  # noqa: E402
 from voicelens.ingest import backfill, is_watched, load_watched, should_show, to_inbox_item  # noqa: E402
 from voicelens.local_whisper import LocalWhisper  # noqa: E402
 from voicelens.matrix_feed import MatrixFeed  # noqa: E402
+from voicelens.matrix_sender import MatrixSender  # noqa: E402
 from voicelens.reply import ReplyService  # noqa: E402
 from devtools.demo_friend import bot_id_from_token  # noqa: E402
 from voicelens.transcribe import transcribe_voice_note  # noqa: E402
@@ -129,8 +130,12 @@ async def main() -> None:
                 await client.send_file(chat_id, str(ogg_path), voice_note=True, reply_to=reply_to)
                 print(f"> sent voice note to {chat_id}")
 
+        matrix_sender = (
+            MatrixSender(homeserver_url=settings.matrix_url, access_token=settings.matrix_token)
+            if settings.matrix_url and settings.matrix_token else None
+        )
         replies = ReplyService(inbox=inbox, stt=local.transcribe_pcm, telegram=TelegramSender(),
-                               watched=watched, tmp_dir=TMP)
+                               watched=watched, matrix=matrix_sender, tmp_dir=TMP)
 
         server = uvicorn.Server(uvicorn.Config(
             create_app(inbox, replies=replies), host="127.0.0.1", port=settings.port, log_level="warning",

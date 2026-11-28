@@ -104,3 +104,73 @@ async def test_unknown_message_or_empty_speech_is_rejected(tmp_path):
     svc2 = ReplyService(inbox=inbox_with(), stt=silent, telegram=FakeTelegram(), watched={555}, tmp_dir=tmp_path)
     with pytest.raises(ValueError):
         await svc2.prepare(item_id=10, pcm=PCM)
+
+
+# ── Matrix routing ────────────────────────────────────────────────────────────
+
+MATRIX_ROOM = "!room123:localhost"
+
+
+class FakeMatrixSender:
+    def __init__(self):
+        self.sent = []
+
+    async def send_text(self, room_id, text):
+        self.sent.append(("text", room_id, text))
+
+    async def send_voice(self, room_id, ogg_path):
+        assert ogg_path.exists()
+        self.sent.append(("voice", room_id, ogg_path.suffix))
+
+
+def inbox_with_matrix(kind="text"):
+    inbox = Inbox()
+    inbox.add(InboxItem(
+        id=20, chat_id=999999, chat_name="Megh", kind=kind,
+        text="wassup", duration=3.0, received_at="10:00",
+        source="matrix", matrix_room_id=MATRIX_ROOM,
+    ))
+    return inbox
+
+
+def matrix_service(kind="text", tmp_path=None):
+    tg = FakeTelegram()
+    mx = FakeMatrixSender()
+    svc = ReplyService(
+        inbox=inbox_with_matrix(kind),
+        stt=fake_stt,
+        telegram=tg,
+        watched=set(),          # empty: Matrix items don't need to be in watched
+        matrix=mx,
+        tmp_dir=tmp_path,
+    )
+    return svc, tg, mx
+
+
+async def test_matrix_text_reply_goes_through_matrix_sender(tmp_path):
+    svc, tg, mx = matrix_service("text", tmp_path=tmp_path)
+    draft = await svc.prepare(item_id=20, pcm=PCM)
+    await svc.send(draft.id, fmt="text")
+    assert mx.sent == [("text", MATRIX_ROOM, "Ten minutes, almost home.")]
+    assert tg.sent == []
+
+
+async def test_matrix_voice_reply_uploads_ogg_through_matrix_sender(tmp_path):
+    svc, tg, mx = matrix_service("voice", tmp_path=tmp_path)
+    draft = await svc.prepare(item_id=20, pcm=PCM)
+    await svc.send(draft.id, fmt="voice")
+    assert mx.sent == [("voice", MATRIX_ROOM, ".ogg")]
+    assert tg.sent == []
+
+
+async def test_matrix_item_allowed_even_without_watched_chat(tmp_path):
+    svc, _, _ = matrix_service("text", tmp_path=tmp_path)
+    # Should not raise NotAllowed despite chat_id=999999 not in watched={}
+    draft = await svc.prepare(item_id=20, pcm=PCM)
+    assert draft.matrix_room_id == MATRIX_ROOM
+
+
+async def test_telethon_item_still_blocked_outside_watched(tmp_path):
+    svc, _ = service("text", watched=(999,), tmp_path=tmp_path)  # chat_id=555 not in watched
+    with pytest.raises(NotAllowed):
+        await svc.prepare(item_id=10, pcm=PCM)

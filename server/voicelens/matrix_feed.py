@@ -138,6 +138,7 @@ class MatrixFeed:
             duration=round(duration_ms / 1000, 1) if duration_ms else None,
             received_at=_fmt_time(event.get("origin_server_ts", 0)),
             source="matrix",
+            matrix_room_id=room_id,
         )
 
     def _handle_text(self, event: dict, room_id: str) -> InboxItem | None:
@@ -153,6 +154,7 @@ class MatrixFeed:
             duration=None,
             received_at=_fmt_time(event.get("origin_server_ts", 0)),
             source="matrix",
+            matrix_room_id=room_id,
         )
 
     async def _process_event(

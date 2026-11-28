@@ -20,8 +20,9 @@ class InboxItem:
     text: str
     duration: float | None
     received_at: str
-    source: str | None = None      # "telegram" / "local" for voice notes
-    language: str | None = None    # detected language of a voice note
+    source: str | None = None           # "telegram" / "local" / "matrix" for voice notes
+    language: str | None = None         # detected language of a voice note
+    matrix_room_id: str | None = None   # set for Matrix-sourced items; enables Matrix reply path
 
     def to_dict(self) -> dict:
         return asdict(self)
