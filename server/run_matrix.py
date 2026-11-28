@@ -23,6 +23,7 @@ from voicelens.local_whisper import LocalWhisper
 from voicelens.matrix_feed import MatrixFeed
 from voicelens.matrix_sender import MatrixSender
 from voicelens.reply import ReplyService
+from voicelens.watch_list import WatchList
 
 TMP = SERVER_DIR / "tmp"
 
@@ -36,7 +37,8 @@ async def main() -> None:
         return
 
     TMP.mkdir(exist_ok=True)
-    inbox = Inbox()
+    watch_list = WatchList()
+    inbox = Inbox(watch_list=watch_list)
     local = LocalWhisper()
 
     print("Warming up Whisper (CPU)…")
@@ -65,7 +67,7 @@ async def main() -> None:
     )
 
     server = uvicorn.Server(uvicorn.Config(
-        create_app(inbox, replies=replies, matrix_sender=matrix_sender),
+        create_app(inbox, replies=replies, matrix_sender=matrix_sender, watch_list=watch_list),
         host="127.0.0.1", port=settings.port, log_level="warning",
     ))
 

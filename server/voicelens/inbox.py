@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import threading
 from dataclasses import asdict, dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from voicelens.watch_list import WatchList
 
 
 @dataclass(frozen=True)
@@ -34,16 +37,19 @@ MAX_CHATS = 20   # maximum unique chats shown on the G2 display
 
 
 class Inbox:
-    def __init__(self, limit: int = 200):
+    def __init__(self, limit: int = 200, watch_list: WatchList | None = None):
         self._limit = limit
         self._items: list[InboxItem] = []
         self._lock = threading.Lock()
+        self._watch_list = watch_list
 
     def add(self, item: InboxItem) -> None:
         with self._lock:
             if any(x.id == item.id and x.chat_id == item.chat_id for x in self._items):
                 return
             self._items = [item, *self._items][: self._limit]
+        if self._watch_list is not None:
+            self._watch_list.register(item.chat_id, item.chat_name, item.source)
 
     def items(self) -> list[InboxItem]:
         """All items, newest first. Used internally and for reply routing."""
@@ -75,7 +81,9 @@ class Inbox:
                     chat_order[item.chat_id] = idx
 
             ordered = sorted(best.values(), key=lambda i: chat_order[i.chat_id])
-            return ordered[:MAX_CHATS]
+            if self._watch_list is None:
+                return ordered[:MAX_CHATS]
+            return [i for i in ordered if self._watch_list.allows(i.chat_id, i.kind)][:MAX_CHATS]
 
     def get(self, item_id: int) -> InboxItem | None:
         with self._lock:

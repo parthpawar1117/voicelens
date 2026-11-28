@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from voicelens.inbox import Inbox
 from voicelens.matrix_sender import MatrixSender
 from voicelens.reply import DraftNotFound, NotAllowed, ReplyService
+from voicelens.watch_list import FILTERS, WatchList
 
 log = logging.getLogger(__name__)
 
@@ -46,15 +47,21 @@ class CancelReply(BaseModel):
 DEV_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 
+class SetFilter(BaseModel):
+    filter: str
+
+
 def create_app(
     inbox: Inbox,
     replies: ReplyService | None = None,
     matrix_sender: MatrixSender | None = None,
+    watch_list: WatchList | None = None,
 ) -> FastAPI:
     app = FastAPI(title="VoiceLens")
     app.state.inbox = inbox
     app.state.replies = replies
     app.state.matrix_sender = matrix_sender
+    app.state.watch_list = watch_list
     app.add_middleware(
         CORSMiddleware,
         allow_origins=DEV_ORIGINS,
@@ -98,6 +105,25 @@ def create_app(
                     log.debug("read receipt failed: %s", exc)
             bg.add_task(_receipt)
         return item.to_dict()
+
+    @app.get("/chats")
+    def list_chats() -> dict:
+        wl: WatchList | None = app.state.watch_list
+        if wl is None:
+            return {"chats": []}
+        return {"chats": [c.to_dict() for c in wl.all_chats()]}
+
+    @app.post("/chats/{chat_id}/filter")
+    def set_chat_filter(chat_id: int, body: SetFilter) -> dict:
+        wl: WatchList | None = app.state.watch_list
+        if wl is None:
+            raise HTTPException(status_code=503, detail="WatchList not available")
+        if body.filter not in FILTERS:
+            raise HTTPException(status_code=422, detail=f"filter must be one of {FILTERS}")
+        cfg = wl.set_filter(chat_id, body.filter)  # type: ignore[arg-type]
+        if cfg is None:
+            raise HTTPException(status_code=404, detail="Chat not found")
+        return cfg.to_dict()
 
     def reply_service() -> ReplyService:
         if app.state.replies is None:
