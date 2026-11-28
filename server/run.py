@@ -29,6 +29,7 @@ from voicelens.hybrid import transcribe_hybrid  # noqa: E402
 from voicelens.inbox import Inbox  # noqa: E402
 from voicelens.ingest import backfill, is_watched, load_watched, should_show, to_inbox_item  # noqa: E402
 from voicelens.local_whisper import LocalWhisper  # noqa: E402
+from voicelens.matrix_feed import MatrixFeed  # noqa: E402
 from voicelens.reply import ReplyService  # noqa: E402
 from devtools.demo_friend import bot_id_from_token  # noqa: E402
 from voicelens.transcribe import transcribe_voice_note  # noqa: E402
@@ -135,8 +136,21 @@ async def main() -> None:
             create_app(inbox, replies=replies), host="127.0.0.1", port=settings.port, log_level="warning",
         ))
         print(f"Inbox API on http://127.0.0.1:{settings.port}/inbox")
+
+        tasks = [server.serve(), client.run_until_disconnected()]
+        if settings.matrix_url and settings.matrix_token:
+            feed = MatrixFeed(
+                homeserver_url=settings.matrix_url,
+                access_token=settings.matrix_token,
+                inbox=inbox,
+                transcribe=local,
+                tmp_dir=TMP,
+            )
+            tasks.append(feed.run())
+            print(f"Matrix feed → {settings.matrix_url}")
+
         try:
-            await asyncio.gather(server.serve(), client.run_until_disconnected())
+            await asyncio.gather(*tasks)
         finally:
             stop.set()
 

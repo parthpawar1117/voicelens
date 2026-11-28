@@ -18,6 +18,8 @@ class Settings:
     session_path: Path
     port: int
     demo_bot_token: str | None = None  # optional demo-friend bot
+    matrix_url: str | None = None      # local Conduit homeserver (e.g. http://localhost:6167)
+    matrix_token: str | None = None    # @admin:localhost access token
 
 
 class MissingSettingError(RuntimeError):
@@ -34,10 +36,14 @@ def load_settings() -> Settings:
             "(copy server/env.example). Get them at https://my.telegram.org."
         )
     session_name = os.getenv("TELEGRAM_SESSION_NAME", "voicelens")
+    matrix_url = (os.getenv("MATRIX_URL") or "").strip() or None
+    matrix_token = (os.getenv("MATRIX_TOKEN") or "").strip() or None
     return Settings(
         api_id=int(api_id),
         api_hash=api_hash,
         session_path=SERVER_DIR / session_name,
         port=int(os.getenv("SERVER_PORT", "8787")),
         demo_bot_token=(os.getenv("TELEGRAM_DEMO_BOT_TOKEN") or "").strip().strip("'\"").strip() or None,
+        matrix_url=matrix_url,
+        matrix_token=matrix_token,
     )

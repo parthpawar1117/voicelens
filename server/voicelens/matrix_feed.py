@@ -1,0 +1,203 @@
+"""Matrix sync loop: ingest voice notes and texts from bridged Telegram rooms.
+
+Runs alongside the Telethon handler as an independent asyncio task. When a
+Matrix room contains a voice note (m.audio), it downloads the audio from the
+homeserver, transcribes it with the local Whisper engine, and adds an InboxItem.
+Text messages are added directly. Own messages and bridge-bot messages are
+ignored so we don't echo our own replies.
+
+Replies still go through Telethon (M2 will add Matrix reply support).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from voicelens.inbox import Inbox, InboxItem
+
+log = logging.getLogger(__name__)
+
+IST_OFFSET = 5 * 3600 + 30 * 60  # seconds east of UTC
+SYNC_TIMEOUT_MS = 30_000
+BRIDGE_BOT = "@telegrambot:localhost"
+ADMIN_USER = "@admin:localhost"
+
+
+def _stable_id(s: str) -> int:
+    """56-bit positive integer derived from an arbitrary string (event / room id)."""
+    digest = hashlib.sha256(s.encode()).digest()
+    return int.from_bytes(digest[:7], "big")
+
+
+def _fmt_time(ts_ms: int) -> str:
+    dt = datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc)
+    local_s = ts_ms / 1000 + IST_OFFSET
+    h, m = divmod(int(local_s) % 86400 // 60, 60)
+    return f"{h:02d}:{m:02d}"
+
+
+def _skip_sender(sender: str) -> bool:
+    return sender in (ADMIN_USER, BRIDGE_BOT) or sender.startswith("@conduit:")
+
+
+class MatrixFeed:
+    """Subscribes to a local Matrix homeserver and feeds bridged messages into Inbox."""
+
+    def __init__(
+        self,
+        *,
+        homeserver_url: str,
+        access_token: str,
+        inbox: Inbox,
+        transcribe,            # async callable: (audio_path: str) -> str
+        tmp_dir: Path | None = None,
+    ) -> None:
+        self._url = homeserver_url.rstrip("/")
+        self._token = access_token
+        self._inbox = inbox
+        self._transcribe = transcribe
+        self._tmp = Path(tmp_dir) if tmp_dir else Path(tempfile.gettempdir())
+        self._room_names: dict[str, str] = {}  # room_id → display name
+        self._next_batch: str | None = None
+
+    # ── HTTP helpers ──────────────────────────────────────────────────────────
+
+    def _headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self._token}"}
+
+    async def _sync(self, client: httpx.AsyncClient) -> dict:
+        params: dict[str, Any] = {
+            "timeout": SYNC_TIMEOUT_MS,
+            "filter": '{"room":{"timeline":{"types":["m.room.message"],"limit":50},'
+                      '"state":{"types":["m.room.name","m.room.member"]}}}',
+        }
+        if self._next_batch:
+            params["since"] = self._next_batch
+        r = await client.get(
+            f"{self._url}/_matrix/client/v3/sync",
+            headers=self._headers(),
+            params=params,
+            timeout=SYNC_TIMEOUT_MS / 1000 + 10,
+        )
+        r.raise_for_status()
+        return r.json()
+
+    async def _download_mxc(self, client: httpx.AsyncClient, mxc: str, dest: Path) -> None:
+        # mxc://server/mediaId  →  /_matrix/client/v1/media/download/server/mediaId
+        without_scheme = mxc.removeprefix("mxc://")
+        server, media_id = without_scheme.split("/", 1)
+        url = f"{self._url}/_matrix/client/v1/media/download/{server}/{media_id}"
+        async with client.stream("GET", url, headers=self._headers(), timeout=30) as r:
+            r.raise_for_status()
+            dest.write_bytes(await r.aread())
+
+    # ── Room metadata ─────────────────────────────────────────────────────────
+
+    def _update_room_name(self, room_id: str, state_events: list[dict]) -> None:
+        for ev in state_events:
+            if ev.get("type") == "m.room.name":
+                name = ev.get("content", {}).get("name", "").strip()
+                if name:
+                    self._room_names[room_id] = name
+
+    def _room_name(self, room_id: str) -> str:
+        return self._room_names.get(room_id, room_id)
+
+    # ── Event processing ──────────────────────────────────────────────────────
+
+    async def _handle_audio(
+        self, client: httpx.AsyncClient, event: dict, room_id: str
+    ) -> InboxItem | None:
+        content = event.get("content", {})
+        mxc = content.get("url", "")
+        if not mxc.startswith("mxc://"):
+            return None
+        duration_ms = content.get("info", {}).get("duration") or 0
+        path = self._tmp / f"matrix_{_stable_id(event['event_id'])}.ogg"
+        try:
+            await self._download_mxc(client, mxc, path)
+            text = await self._transcribe(str(path))
+        finally:
+            path.unlink(missing_ok=True)
+        if not text:
+            return None
+        return InboxItem(
+            id=_stable_id(event["event_id"]),
+            chat_id=_stable_id(room_id),
+            chat_name=self._room_name(room_id),
+            kind="voice",
+            text=text,
+            duration=round(duration_ms / 1000, 1) if duration_ms else None,
+            received_at=_fmt_time(event.get("origin_server_ts", 0)),
+            source="matrix",
+        )
+
+    def _handle_text(self, event: dict, room_id: str) -> InboxItem | None:
+        text = (event.get("content", {}).get("body") or "").strip()
+        if not text:
+            return None
+        return InboxItem(
+            id=_stable_id(event["event_id"]),
+            chat_id=_stable_id(room_id),
+            chat_name=self._room_name(room_id),
+            kind="text",
+            text=text,
+            duration=None,
+            received_at=_fmt_time(event.get("origin_server_ts", 0)),
+            source="matrix",
+        )
+
+    async def _process_event(
+        self, client: httpx.AsyncClient, event: dict, room_id: str
+    ) -> None:
+        if event.get("type") != "m.room.message":
+            return
+        sender = event.get("sender", "")
+        if _skip_sender(sender):
+            return
+        msgtype = event.get("content", {}).get("msgtype", "")
+        try:
+            if msgtype in ("m.audio", "m.file"):
+                item = await self._handle_audio(client, event, room_id)
+            elif msgtype == "m.text":
+                item = self._handle_text(event, room_id)
+            else:
+                return
+        except Exception as exc:
+            log.warning("matrix: failed to process event %s: %s", event.get("event_id"), exc)
+            return
+        if item:
+            self._inbox.add(item)
+            log.info("matrix + %s from %s: %s", item.kind, item.chat_name, item.text[:60])
+
+    # ── Main loop ─────────────────────────────────────────────────────────────
+
+    async def run(self) -> None:
+        log.info("Matrix feed starting → %s", self._url)
+        async with httpx.AsyncClient() as client:
+            while True:
+                try:
+                    data = await self._sync(client)
+                except httpx.HTTPStatusError as exc:
+                    log.warning("matrix sync HTTP %s, retrying in 5 s", exc.response.status_code)
+                    await asyncio.sleep(5)
+                    continue
+                except Exception as exc:
+                    log.warning("matrix sync error (%s), retrying in 5 s", exc)
+                    await asyncio.sleep(5)
+                    continue
+
+                self._next_batch = data.get("next_batch", self._next_batch)
+
+                for room_id, room in data.get("rooms", {}).get("join", {}).items():
+                    self._update_room_name(room_id, room.get("state", {}).get("events", []))
+                    for event in room.get("timeline", {}).get("events", []):
+                        await self._process_event(client, event, room_id)
