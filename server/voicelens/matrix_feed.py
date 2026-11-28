@@ -32,9 +32,13 @@ ADMIN_USER = "@admin:localhost"
 
 
 def _stable_id(s: str) -> int:
-    """56-bit positive integer derived from an arbitrary string (event / room id)."""
+    """48-bit positive integer derived from an arbitrary string (event / room id).
+
+    48 bits (max 281474976710655) fits inside JS Number.MAX_SAFE_INTEGER (2^53-1),
+    so the G2 app can round-trip the id through JSON without precision loss.
+    """
     digest = hashlib.sha256(s.encode()).digest()
-    return int.from_bytes(digest[:7], "big")
+    return int.from_bytes(digest[:6], "big")
 
 
 def _fmt_time(ts_ms: int) -> str:
