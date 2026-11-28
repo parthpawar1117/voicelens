@@ -27,8 +27,20 @@ log = logging.getLogger(__name__)
 
 IST_OFFSET = 5 * 3600 + 30 * 60  # seconds east of UTC
 SYNC_TIMEOUT_MS = 30_000
-BRIDGE_BOT = "@telegrambot:localhost"
 ADMIN_USER = "@admin:localhost"
+BRIDGE_BOTS = {
+    "@telegrambot:localhost": "telegram",
+    "@whatsappbot:localhost": "whatsapp",
+}
+
+
+def _source_from_state(state_events: list[dict]) -> str:
+    """Detect which bridge owns the room from its state membership events."""
+    for ev in state_events:
+        sender = ev.get("state_key", "") or ev.get("sender", "")
+        if sender in BRIDGE_BOTS:
+            return BRIDGE_BOTS[sender]
+    return "matrix"
 
 
 def _stable_id(s: str) -> int:
@@ -49,7 +61,7 @@ def _fmt_time(ts_ms: int) -> str:
 
 
 def _skip_sender(sender: str) -> bool:
-    return sender in (ADMIN_USER, BRIDGE_BOT) or sender.startswith("@conduit:")
+    return sender == ADMIN_USER or sender in BRIDGE_BOTS or sender.startswith("@conduit:")
 
 
 class MatrixFeed:
@@ -69,7 +81,8 @@ class MatrixFeed:
         self._inbox = inbox
         self._transcribe = transcribe
         self._tmp = Path(tmp_dir) if tmp_dir else Path(tempfile.gettempdir())
-        self._room_names: dict[str, str] = {}  # room_id → display name
+        self._room_names: dict[str, str] = {}   # room_id → display name
+        self._room_sources: dict[str, str] = {}  # room_id → "telegram"|"whatsapp"|"matrix"
         self._next_batch: str | None = None
 
     # ── HTTP helpers ──────────────────────────────────────────────────────────
@@ -105,15 +118,21 @@ class MatrixFeed:
 
     # ── Room metadata ─────────────────────────────────────────────────────────
 
-    def _update_room_name(self, room_id: str, state_events: list[dict]) -> None:
+    def _update_room_meta(self, room_id: str, state_events: list[dict]) -> None:
         for ev in state_events:
             if ev.get("type") == "m.room.name":
                 name = ev.get("content", {}).get("name", "").strip()
                 if name:
                     self._room_names[room_id] = name
+        source = _source_from_state(state_events)
+        if source != "matrix" or room_id not in self._room_sources:
+            self._room_sources[room_id] = source
 
     def _room_name(self, room_id: str) -> str:
         return self._room_names.get(room_id, room_id)
+
+    def _room_source(self, room_id: str) -> str:
+        return self._room_sources.get(room_id, "matrix")
 
     # ── Event processing ──────────────────────────────────────────────────────
 
@@ -141,7 +160,7 @@ class MatrixFeed:
             text=text,
             duration=round(duration_ms / 1000, 1) if duration_ms else None,
             received_at=_fmt_time(event.get("origin_server_ts", 0)),
-            source="matrix",
+            source=self._room_source(room_id),
             matrix_room_id=room_id,
         )
 
@@ -157,7 +176,7 @@ class MatrixFeed:
             text=text,
             duration=None,
             received_at=_fmt_time(event.get("origin_server_ts", 0)),
-            source="matrix",
+            source=self._room_source(room_id),
             matrix_room_id=room_id,
         )
 
@@ -221,6 +240,6 @@ class MatrixFeed:
                     await self._accept_invites(client, invite_rooms)
 
                 for room_id, room in data.get("rooms", {}).get("join", {}).items():
-                    self._update_room_name(room_id, room.get("state", {}).get("events", []))
+                    self._update_room_meta(room_id, room.get("state", {}).get("events", []))
                     for event in room.get("timeline", {}).get("events", []):
                         await self._process_event(client, event, room_id)

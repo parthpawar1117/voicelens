@@ -1,0 +1,14 @@
+id: whatsapp
+url: http://whatsapp-bridge:29318
+as_token: v39XZHdAlskR1uqNQj4u0ZCNiLmsCiGNSZ08AGNzc3JoW2f4SlsR9PDoF8OxCrEC
+hs_token: Vbe7ep1wzxcuZrzw1MDiR4XWfo9b37og0bWbLBzAAB3JbxX2I95ckWUFuI6b272l
+sender_localpart: seyvIiol5dFiyU4F9n1OAmMsouV7rARy
+rate_limited: false
+namespaces:
+    users:
+        - regex: ^@whatsappbot:localhost$
+          exclusive: true
+        - regex: ^@whatsapp_.*:localhost$
+          exclusive: true
+de.sorunome.msc2409.push_ephemeral: true
+receive_ephemeral: true

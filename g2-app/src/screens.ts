@@ -39,6 +39,12 @@ export function wrap(text: string, width: number): string[] {
 
 const clip = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n - 3) + '...')
 
+function sourceBadge(item: Item): string {
+  if (item.source === 'telegram') return '[TG]'
+  if (item.source === 'whatsapp') return '[WA]'
+  return '    '
+}
+
 function kindLabel(item: Item): string {
   if (item.kind === 'text') return 'text'
   const d = Math.round(item.duration ?? 0)
@@ -54,7 +60,7 @@ export function inboxScreen(items: Item[], selectedId: number | null): string {
   const lines = [`VoiceLens | ${items.length} message${items.length === 1 ? '' : 's'}`]
   for (const [offset, item] of items.slice(start, start + ROWS_PER_SCREEN).entries()) {
     const mark = start + offset === selected ? '>' : ' '
-    lines.push(`${mark} ${clip(item.chat_name, 18).padEnd(18)} ${kindLabel(item).padEnd(10)}  ${item.received_at}`)
+    lines.push(`${mark} ${sourceBadge(item)} ${clip(item.chat_name, 14).padEnd(14)} ${kindLabel(item).padEnd(10)}  ${item.received_at}`)
     lines.push(`    ${clip(item.text.replace(/\s+/g, ' '), LINE_CHARS - 4)}`)
   }
   lines.push('swipe: move | tap: open')
@@ -70,7 +76,9 @@ export function messagePages(item: Item): number {
 export function messageScreen(item: Item, page: number): string {
   const pages = messagePages(item)
   const p = Math.min(Math.max(0, page), pages - 1)
-  const header = clip(`${clip(item.chat_name, 20)} | ${kindLabel(item)} | ${item.received_at}`, LINE_CHARS)
+  const badge = sourceBadge(item).trim()
+  const prefix = badge ? `${badge} ` : ''
+  const header = clip(`${prefix}${clip(item.chat_name, 18)} | ${kindLabel(item)} | ${item.received_at}`, LINE_CHARS)
   const body = bodyLines(item).slice(p * BODY_LINES, (p + 1) * BODY_LINES)
   const hint = pages > 1 ? `swipe: more ${p + 1}/${pages} | dbl-tap: back` : 'hold: reply | dbl-tap: back'
   return [header, ...body, hint].join('\n')

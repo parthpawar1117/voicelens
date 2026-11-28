@@ -1,15 +1,11 @@
 services:
-  conduit:
-    image: matrixconduit/matrix-conduit:next
+  synapse:
+    image: ghcr.io/element-hq/synapse:latest
     restart: unless-stopped
     ports:
       - "6167:6167"
-    environment:
-      CONDUIT_CONFIG: /etc/matrix-conduit/conduit.toml
     volumes:
-      - ./conduit-data:/var/lib/matrix-conduit
-      - ./conduit.toml:/etc/matrix-conduit/conduit.toml:ro
-      - ./appservices:/etc/matrix-conduit/appservices:ro
+      - ./synapse-data:/data
     networks:
       - matrix
 
@@ -23,7 +19,19 @@ services:
     env_file:
       - ../server/.env
     depends_on:
-      - conduit
+      - synapse
+    networks:
+      - matrix
+
+  whatsapp-bridge:
+    image: dock.mau.dev/mautrix/whatsapp:latest
+    restart: unless-stopped
+    entrypoint: ["sh", "/bridge/startup.sh"]
+    volumes:
+      - ./whatsapp-bridge/data:/data
+      - ./whatsapp-bridge/startup.sh:/bridge/startup.sh:ro
+    depends_on:
+      - synapse
     networks:
       - matrix
 

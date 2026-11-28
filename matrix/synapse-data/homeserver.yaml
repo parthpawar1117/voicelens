@@ -1,0 +1,63 @@
+# Configuration file for Synapse.
+#
+# This is a YAML file: see [1] for a quick introduction. Note in particular
+# that *indentation is important*: all the elements of a list or dictionary
+# should have the same indentation.
+#
+# [1] https://docs.ansible.com/ansible/latest/reference_appendices/YAMLSyntax.html
+#
+# For more information on how to configure Synapse, including a complete accounting of
+# each option, go to docs/usage/configuration/config_documentation.md or
+# https://element-hq.github.io/synapse/latest/usage/configuration/config_documentation.html
+server_name: "localhost"
+pid_file: /data/homeserver.pid
+listeners:
+  - port: 6167
+    resources:
+    - compress: false
+      names:
+      - client
+      - federation
+    tls: false
+    type: http
+    x_forwarded: false
+database:
+  name: sqlite3
+  args:
+    database: /data/homeserver.db
+log_config: "/data/localhost.log.config"
+media_store_path: /data/media_store
+registration_shared_secret: ";ykVy+.Waz:.5R2pZBOAvu*YC#T:4pM*Jx*jk4wmuYeSVhCD0X"
+report_stats: false
+macaroon_secret_key: "@=b0sGZjwlcVkrYqIkb+&VVTT=-HJQ87ynY_z,.#wIw-VH0AmL"
+form_secret: "tI^9gY6E5~Gewr21xUF~MZcpEQ37;0+3n3DLIQk-=a+Z71vYzi"
+signing_key_path: "/data/localhost.signing.key"
+trusted_key_servers: []
+allow_public_rooms_without_auth: false
+allow_public_rooms_over_federation: false
+
+# Allow open registration for local dev
+enable_registration: true
+enable_registration_without_verification: true
+
+# High rate limits so appservice puppet registration never hits 429
+rc_registration:
+  per_second: 10000
+  burst_count: 100000
+rc_message:
+  per_second: 10000
+  burst_count: 100000
+rc_joins:
+  local:
+    per_second: 10000
+    burst_count: 100000
+  remote:
+    per_second: 10000
+    burst_count: 100000
+
+# Appservice (telegram bridge)
+app_service_config_files:
+  - /data/appservices/telegram.yaml
+  - /data/appservices/whatsapp.yaml
+
+# vim:ft=yaml
