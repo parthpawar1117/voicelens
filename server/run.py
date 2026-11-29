@@ -50,7 +50,9 @@ def chat_title(chat, me_id: int) -> str:
 async def main() -> None:
     settings = load_settings()
     TMP.mkdir(exist_ok=True)
-    inbox = Inbox()
+    from voicelens.watch_list import WatchList
+    watch_list = WatchList()
+    inbox = Inbox(watch_list=watch_list)
     local = LocalWhisper()
     hybrid_state: dict = {}
 
@@ -138,7 +140,7 @@ async def main() -> None:
                                watched=watched, matrix=matrix_sender, tmp_dir=TMP)
 
         server = uvicorn.Server(uvicorn.Config(
-            create_app(inbox, replies=replies), host="127.0.0.1", port=settings.port, log_level="warning",
+            create_app(inbox, replies=replies, watch_list=watch_list), host="127.0.0.1", port=settings.port, log_level="warning",
         ))
         print(f"Inbox API on http://127.0.0.1:{settings.port}/inbox")
 
