@@ -140,6 +140,21 @@ class MatrixFeed:
     def _room_source(self, room_id: str) -> str:
         return self._room_sources.get(room_id, "matrix")
 
+    async def _ensure_room_name(self, client: httpx.AsyncClient, room_id: str) -> None:
+        """Fetch and cache room name from homeserver if not already known."""
+        if room_id in self._room_names:
+            return
+        try:
+            from urllib.parse import quote
+            url = f"{self._url}/_matrix/client/v3/rooms/{quote(room_id, safe='')}/state/m.room.name"
+            r = await client.get(url, headers=self._headers(), timeout=5)
+            if r.status_code == 200:
+                name = r.json().get("name", "").strip()
+                if name:
+                    self._room_names[room_id] = name
+        except Exception:
+            pass
+
     # ── Event processing ──────────────────────────────────────────────────────
 
     async def _handle_audio(
@@ -208,6 +223,7 @@ class MatrixFeed:
         sender = event.get("sender", "")
         if _skip_sender(sender):
             return
+        await self._ensure_room_name(client, room_id)
         msgtype = event.get("content", {}).get("msgtype", "")
         try:
             if msgtype in ("m.audio", "m.file"):
