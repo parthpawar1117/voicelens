@@ -47,22 +47,15 @@ echo " ready."
 open_window "G2 Simulator" \
   "cd '${ROOT}/g2-app' && npm run simulate; exec bash"
 
-# 4 — Cloudflare tunnel (prints URL as soon as it's available)
+# 4 — Cloudflare named tunnel (permanent URL: https://voicelens.aexiz.in)
 open_window "Cloudflare Tunnel" \
-  "cloudflared tunnel --url http://localhost:8787 --no-autoupdate 2>&1 | tee /tmp/vl_tunnel.log; exec bash"
+  "cloudflared tunnel --config ~/.cloudflared/config.yml run voicelens 2>&1 | tee /tmp/vl_tunnel.log; exec bash"
 
-# Give the tunnel a moment then print the URL here too
-sleep 12
-TUNNEL_URL=$(grep -o 'https://[^ ]*\.trycloudflare\.com' /tmp/vl_tunnel.log 2>/dev/null | head -1 || true)
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "  Local:  http://localhost:8787/app"
-if [ -n "$TUNNEL_URL" ]; then
-  echo "  Public: ${TUNNEL_URL}/app"
-  echo ""
-  echo "  Set this in BotFather > Bot Settings > Menu Button:"
-  echo "  ${TUNNEL_URL}/app"
-else
-  echo "  Tunnel URL not ready yet — check the Cloudflare Terminal window."
-fi
+echo "  Public: https://voicelens.aexiz.in/app"
+echo ""
+echo "  BotFather > Bot Settings > Menu Button:"
+echo "  https://voicelens.aexiz.in/app"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
