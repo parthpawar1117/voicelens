@@ -84,10 +84,12 @@ class SmartScorer:
     # ---------------------------------------------------------------- sorting
 
     def sorted_chat_ids(self, top_n: int = 20) -> list[int] | None:
-        """Top-N chat_ids by current score, or None if disabled."""
+        """Top-N chat_ids by current score, or None if disabled / no scores yet."""
         if not self._enabled:
             return None
         with self._lock:
+            if not self._scores:
+                return None  # scoring failed; fall back to recency sort
             ranked = sorted(self._scores.values(), key=lambda s: s.current, reverse=True)
             return [s.chat_id for s in ranked[:top_n]]
 
@@ -124,10 +126,18 @@ class SmartScorer:
             lines.append(f"chat_id={cid} source={g['source']} name={g['name']!r} msgs={g['count']} preview={preview!r}")
 
         prompt = (
-            "Score each chat 1-10 for urgency/importance. Higher = needs immediate attention "
-            "(questions, @mentions, time-sensitive). Lower = casual chatter, FYI.\n\n"
+            "You are a smart notification prioritizer. Score each chat 0-10 for how urgently the user needs to respond.\n\n"
+            "SCORING RULES (apply in order):\n"
+            "1. Spam, scams, mass-promotions, payment alerts, bot broadcasts → 0-2\n"
+            "2. Group channels / announcement chats (no question directed at the user) → 2-4\n"
+            "3. Active group chats with real conversation → 4-6\n"
+            "4. Direct messages (person-to-person): casual → 5-7, with a question → 7-9\n"
+            "5. Direct message: urgent, time-sensitive, or awaiting a reply → 8-10\n\n"
+            "HOW TO TELL DM vs GROUP: a name that looks like a person (first name, full name, phone number) is likely a DM. "
+            "A name with words like 'Group', 'Chat', 'Channel', 'Army', 'Team', 'Deal', 'Loot', a club/brand, or a number suffix is likely a group.\n\n"
+            "CHATS TO SCORE:\n"
             + "\n".join(lines)
-            + '\n\nReply ONLY with valid JSON: {"scores": {"<chat_id>": <1-10>, ...}}'
+            + '\n\nReply ONLY with valid JSON: {"scores": {"<chat_id>": <score>, ...}}'
         )
 
         try:
