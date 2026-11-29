@@ -354,14 +354,17 @@ async function loadInbox(){
 }
 
 loadChats(); loadSmartMode(); loadInbox();
-setInterval(loadChats, 6000);
-setInterval(loadInbox, 8000);
+setInterval(loadChats, 4000);
+setInterval(loadInbox, 3000);
 
-// Refresh immediately when user returns to the mini app
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { loadChats(); loadInbox(); loadSmartMode(); }
-});
-if (tg) tg.onEvent('activated', () => { loadChats(); loadInbox(); });
+// Refresh immediately when user returns — timers throttle when WebView loses focus
+function onResume(){ loadInbox(); loadChats(); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) onResume(); });
+window.addEventListener('focus', onResume);
+if (tg) {
+  tg.onEvent('activated', onResume);
+  tg.onEvent('viewportChanged', onResume);
+}
 </script>
 </body>
 </html>"""
