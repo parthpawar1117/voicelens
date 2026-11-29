@@ -162,25 +162,55 @@ class MatrixFeed:
         return self._room_sources.get(room_id, "matrix")
 
     async def _ensure_room_name(self, client: httpx.AsyncClient, room_id: str) -> None:
-        """Fetch and cache room name, trying m.room.name then canonical_alias."""
+        """Fetch and cache room name: m.room.name → canonical_alias → member displayname."""
         if room_id in self._room_names:
             return
         from urllib.parse import quote
         encoded = quote(room_id, safe="")
         base = f"{self._url}/_matrix/client/v3/rooms/{encoded}/state"
-        for endpoint, extractor in [
-            (f"{base}/m.room.name",           lambda d: d.get("name", "").strip()),
-            (f"{base}/m.room.canonical_alias", lambda d: (d.get("alias") or "").lstrip("#").split(":")[0].strip()),
-        ]:
-            try:
-                r = await client.get(endpoint, headers=self._headers(), timeout=5)
-                if r.status_code == 200:
-                    name = extractor(r.json())
-                    if name:
-                        self._room_names[room_id] = name
-                        return
-            except Exception:
-                pass
+
+        # 1. m.room.name state event
+        try:
+            r = await client.get(f"{base}/m.room.name", headers=self._headers(), timeout=5)
+            if r.status_code == 200:
+                name = r.json().get("name", "").strip()
+                if name:
+                    self._room_names[room_id] = name
+                    return
+        except Exception:
+            pass
+
+        # 2. canonical alias → strip #, drop :server
+        try:
+            r = await client.get(f"{base}/m.room.canonical_alias", headers=self._headers(), timeout=5)
+            if r.status_code == 200:
+                alias = r.json().get("alias") or ""
+                name = alias.lstrip("#").split(":")[0].strip()
+                if name:
+                    self._room_names[room_id] = name
+                    return
+        except Exception:
+            pass
+
+        # 3. Room members — use the puppet user's displayname (works for DM rooms)
+        try:
+            r = await client.get(
+                f"{self._url}/_matrix/client/v3/rooms/{encoded}/members",
+                headers=self._headers(), timeout=5,
+            )
+            if r.status_code == 200:
+                for member in r.json().get("chunk", []):
+                    state_key = member.get("state_key", "")
+                    if state_key == ADMIN_USER or state_key in BRIDGE_BOTS:
+                        continue
+                    content = member.get("content", {})
+                    if content.get("membership") == "join":
+                        display = content.get("displayname", "").strip()
+                        if display:
+                            self._room_names[room_id] = display
+                            return
+        except Exception:
+            pass
 
     # ── Event processing ──────────────────────────────────────────────────────
 

@@ -79,7 +79,7 @@ export function inboxScreen(items: Item[], selectedId: number | null, smart = fa
     const name = clip(item.chat_name, 10)
     const km = kindMark(item)
     const snippet = (item.summary || item.text).replace(/\s+/g, ' ')
-    const prefix = `${mark} ${sourceBadge(item)} ${name}  ${km}  `
+    const prefix = `${mark} ${sourceBadge(item)} ${item.received_at}  ${name}  ${km}  `
     lines.push(clip(prefix + snippet, LINE_CHARS))
   }
   const footerBase = 'swipe to move | tap to open'
