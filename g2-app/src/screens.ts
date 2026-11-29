@@ -6,7 +6,7 @@
 export const LINE_CHARS = 48
 export const SCREEN_LINES = 10
 const BODY_LINES = SCREEN_LINES - 2 // header + footer
-const ROWS_PER_SCREEN = 4 // each inbox row = name line + snippet line
+const ITEMS_PER_SCREEN = 8 // single-line rows; 1 header + 8 items + 1 footer = SCREEN_LINES
 
 export interface Item {
   id: number
@@ -40,6 +40,9 @@ export function wrap(text: string, width: number): string[] {
 
 const clip = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n - 3) + '...')
 
+const withIndicator = (line: string, indicator: string) =>
+  clip(line, LINE_CHARS - 1).padEnd(LINE_CHARS - 1) + indicator
+
 function sourceBadge(item: Item): string {
   if (item.source === 'telegram') return '[TG]'
   if (item.source === 'whatsapp') return '[WA]'
@@ -54,21 +57,33 @@ function kindLabel(item: Item): string {
   return `voice ${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}`
 }
 
+function kindMark(item: Item): string {
+  if (item.kind === 'text') return 'txt'
+  const d = Math.round(item.duration ?? 0)
+  return `(v) ${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}`
+}
+
 export function inboxScreen(items: Item[], selectedId: number | null, smart = false): string {
   if (items.length === 0) {
     return ['VoiceLens', '', 'No messages yet.', 'Texts and voice notes from your', 'picked chats will appear here.'].join('\n')
   }
   const selected = Math.max(0, items.findIndex(i => i.id === selectedId))
-  const start = Math.min(Math.max(0, selected - (ROWS_PER_SCREEN - 1)), Math.max(0, items.length - ROWS_PER_SCREEN))
+  const start = Math.min(Math.max(0, selected - (ITEMS_PER_SCREEN - 1)), Math.max(0, items.length - ITEMS_PER_SCREEN))
   const tag = smart ? ' SMART' : ''
-  const lines = [`VoiceLens${tag} | ${items.length} message${items.length === 1 ? '' : 's'}`]
-  for (const [offset, item] of items.slice(start, start + ROWS_PER_SCREEN).entries()) {
+  const canUp = start > 0
+  const canDown = start + ITEMS_PER_SCREEN < items.length
+  const headerBase = `VoiceLens${tag} | ${items.length} message${items.length === 1 ? '' : 's'}`
+  const lines = [canUp ? withIndicator(headerBase, '▲') : clip(headerBase, LINE_CHARS)]
+  for (const [offset, item] of items.slice(start, start + ITEMS_PER_SCREEN).entries()) {
     const mark = start + offset === selected ? '>' : ' '
-    lines.push(`${mark} ${sourceBadge(item)} ${clip(item.chat_name, 14).padEnd(14)} ${kindLabel(item).padEnd(10)}  ${item.received_at}`)
+    const name = clip(item.chat_name, 10)
+    const km = kindMark(item)
     const snippet = (item.summary || item.text).replace(/\s+/g, ' ')
-    lines.push(`    ${clip(snippet, LINE_CHARS - 4)}`)
+    const prefix = `${mark} ${sourceBadge(item)} ${name}  ${km}  `
+    lines.push(clip(prefix + snippet, LINE_CHARS))
   }
-  lines.push('swipe: move | tap: open')
+  const footerBase = 'swipe to move | tap to open'
+  lines.push(canDown ? withIndicator(footerBase, '▼') : footerBase)
   return lines.join('\n')
 }
 
@@ -83,13 +98,18 @@ export function messageScreen(item: Item, page: number, suggestion: string | nul
   const p = Math.min(Math.max(0, page), pages - 1)
   const badge = sourceBadge(item).trim()
   const prefix = badge ? `${badge} ` : ''
-  const header = clip(`${prefix}${clip(item.chat_name, 18)} | ${kindLabel(item)} | ${item.received_at}`, LINE_CHARS)
+  const canUp = p > 0
+  const canDown = p < pages - 1
+  const headerRaw = `${prefix}${clip(item.chat_name, 18)} | ${kindLabel(item)} | ${item.received_at}`
+  const header = canUp ? withIndicator(headerRaw, '▲') : clip(headerRaw, LINE_CHARS)
   if (suggestion) {
     const body = bodyLines(item).slice(p * BODY_LINES, (p + 1) * (BODY_LINES - 1))
-    const hint = `tap:send | hold:record | dbl:back`
+    const hintBase = `tap to send | hold to record | dbl-tap back`
+    const hint = canDown ? withIndicator(hintBase, '▼') : hintBase
     return [header, ...body, clip(`AI: ${suggestion}`, LINE_CHARS), hint].join('\n')
   }
   const body = bodyLines(item).slice(p * BODY_LINES, (p + 1) * BODY_LINES)
-  const hint = pages > 1 ? `swipe: more ${p + 1}/${pages} | dbl-tap: back` : 'hold: reply | dbl-tap: back'
+  const hintBase = pages > 1 ? `${p + 1}/${pages} · swipe · dbl-tap back` : 'hold to reply | dbl-tap back'
+  const hint = canDown ? withIndicator(hintBase, '▼') : hintBase
   return [header, ...body, hint].join('\n')
 }

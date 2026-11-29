@@ -33,9 +33,10 @@ describe('inboxScreen', () => {
     const s = inboxScreen([voice, text], 2)
     expect(s).toMatch(/^>/m) // selected row starts with >
     expect(s).toContain('Rahul')
-    expect(s).toContain('voice 0:06')
+    expect(s).toContain('0:06') // voice duration shown
+    expect(s).toContain('(v)') // voice kind marker
     expect(s).toContain('Mom')
-    expect(s).toContain('text')
+    expect(s).toContain('txt') // text kind marker
     expect(s).not.toMatch(/\p{Extended_Pictographic}/u)
     fits(s)
   })

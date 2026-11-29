@@ -140,22 +140,23 @@ export function render(s: Nav, items: Item[], smart = false): string {
       if (item) return messageScreen(item, s.page, s.suggestion?.text ?? null)
       break
     case 'recording':
-      return [`Reply to ${to}`, '', '(o) Recording... speak now', '', 'release (or tap) to finish', 'dbl-tap: cancel'].join('\n')
+      return [`Reply to ${to}`, '', '(o) Recording...', '', 'Speak now.', '', 'release to finish | dbl-tap cancel'].join('\n')
     case 'thinking':
-      return [`Reply to ${to}`, '', 'Listening back...', 'Preparing your reply'].join('\n')
+      return [`Reply to ${to}`, '', 'Transcribing...', 'Preparing your reply.', '', 'dbl-tap to cancel'].join('\n')
     case 'confirm':
     case 'sending': {
       const r = s.reply!
       const said = wrap(`"${r.text}"`, LINE_CHARS).slice(0, 3)
       const mark = (f: ReplyFormat) => (r.format === f ? '>' : ' ')
       const what = r.format === 'text' ? 'text' : 'voice note'
-      const status = s.screen === 'sending' ? `Sending ${what}...` : `Sending ${what} in ${r.countdown}... | dbl-tap: cancel`
-      return [`Reply to ${to}`, 'You said:', ...said, `${mark('text')} ^ TEXT          (swipe up)`, `${mark('voice')} v VOICE NOTE    (swipe down)`, status].join('\n')
+      const countdown = s.screen === 'sending' ? `Sending ${what}...` : `Sending in ${r.countdown}s...`
+      const hint = s.screen === 'sending' ? '' : 'swipe up = text | dn = voice | dbl-tap cancel'
+      return [`Reply to ${to}`, 'You said:', ...said, `${mark('text')} ^ TEXT  (swipe up)`, `${mark('voice')} v VOICE (swipe dn)`, countdown, hint].filter(l => l !== '').join('\n')
     }
     case 'sent':
-      return [`Sent to ${to}`, '', `as ${formatName(s.reply?.format ?? 'text')}`, '', 'Back to inbox...'].join('\n')
+      return [`Sent to ${to}`, '', `as ${formatName(s.reply?.format ?? 'text')}`, '', 'returning to inbox...'].join('\n')
     case 'error':
-      return ['Reply not sent', '', ...wrap(s.error ?? 'Something went wrong', LINE_CHARS).slice(0, 4), '', 'tap: back to message'].join('\n')
+      return ['Reply not sent', '', ...wrap(s.error ?? 'Something went wrong', LINE_CHARS).slice(0, 4), '', 'tap to go back'].join('\n')
   }
   return inboxScreen(items, s.selectedId, smart)
 }
