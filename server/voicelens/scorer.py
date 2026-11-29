@@ -27,6 +27,7 @@ _MODEL = "qwen/qwen3.8-27b"
 _DECAY_LAMBDA = 0.5          # score halves every ~1.4 hours
 _MAX_FOLLOW_UP_BONUS = 3.0   # capped at 6 follow-ups × 0.5
 _HOUR_WINDOW = 3600          # score messages from last N seconds
+_PRIORITY_THRESHOLD = 5.0    # chats scoring below this are hidden in smart mode
 
 
 @dataclass
@@ -84,13 +85,20 @@ class SmartScorer:
     # ---------------------------------------------------------------- sorting
 
     def sorted_chat_ids(self, top_n: int = 20) -> list[int] | None:
-        """Top-N chat_ids by current score, or None if disabled / no scores yet."""
+        """High-priority chat_ids ranked by score, or None if disabled / no scores yet.
+
+        Only returns chats scoring >= _PRIORITY_THRESHOLD so low-priority
+        chats (spam, broadcasts) are hidden entirely in smart mode.
+        """
         if not self._enabled:
             return None
         with self._lock:
             if not self._scores:
                 return None  # scoring failed; fall back to recency sort
-            ranked = sorted(self._scores.values(), key=lambda s: s.current, reverse=True)
+            ranked = sorted(
+                [s for s in self._scores.values() if s.current >= _PRIORITY_THRESHOLD],
+                key=lambda s: s.current, reverse=True,
+            )
             return [s.chat_id for s in ranked[:top_n]]
 
     # ---------------------------------------------------------------- private

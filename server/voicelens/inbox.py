@@ -66,8 +66,10 @@ class Inbox:
     def display_items(self, smart_order: list[int] | None = None) -> list[InboxItem]:
         """One item per chat, capped at MAX_CHATS.
 
-        If smart_order is provided (list of chat_ids ranked by scorer), items are
-        returned in that order and limited to those chats. Otherwise newest-first.
+        smart_order (high-priority chat_ids from scorer, already threshold-filtered):
+          - Shows only those chats in rank order (low-priority chats are absent from the list)
+          - New chats that arrived after scoring append at the end by recency
+        No smart_order: newest-first across all chats.
         Voice notes are preferred over texts within the same chat.
         """
         with self._lock:
