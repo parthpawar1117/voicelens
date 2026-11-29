@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#09090b}
+canvas{display:block}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+'use strict';
+const W=1920,H=1080,DUR=15;
+const BG='#09090b',WHT='#F5F5F5',GRN='#4ADE80',GRY='#6B7280',DGRN='rgba(74,222,128,0.12)';
+
+// Math
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const remap=(v,a,b,c,d)=>lerp(c,d,clamp((v-a)/(b-a),0,1));
+const eO3=t=>1-(1-clamp(t,0,1))**3;
+const eO4=t=>1-(1-clamp(t,0,1))**4;
+const eIO=t=>{t=clamp(t,0,1);return t<.5?4*t*t*t:1-((-2*t+2)**3)/2};
+
+function sp(t,dur,s=180,d=22){
+  const p=clamp(t/dur,0,20);
+  if(p<=0)return 0;
+  const w=Math.sqrt(Math.max(0,s-d*d/4));
+  if(w<.001)return clamp(1-Math.exp(-d*p/2),0,1.1);
+  return clamp(1-Math.exp(-d*p/2)*Math.cos(w*p),-0.05,1.1);
+}
+const sc=(t,t0,d)=>clamp((t-t0)/d,0,1);
+
+const cv=document.getElementById('c');
+const cx=cv.getContext('2d',{alpha:false});
+
+function rr(x,y,w,h,r,fill,stroke,lw=2){
+  cx.beginPath();cx.roundRect(x,y,w,h,r);
+  if(fill){cx.fillStyle=fill;cx.fill();}
+  if(stroke){cx.strokeStyle=stroke;cx.lineWidth=lw;cx.stroke();}
+}
+
+// ── SCENE 1: HOOK 0–2s ──────────────────────────────────────
+function drawHook(t){
+  // "YOUR MESSAGES" crashes in
+  const y1=H/2-70;
+  const a1=eO4(sc(t,0,.35));
+  const dy1=lerp(-140,0,sp(t,.5));
+  cx.globalAlpha=a1;
+  cx.font='700 108px Space Grotesk,sans-serif';
+  cx.textAlign='center';cx.textBaseline='middle';
+  cx.fillStyle=WHT;
+  cx.fillText('YOUR MESSAGES',W/2,y1+dy1);
+  cx.globalAlpha=1;
+
+  // "MISSED." second line
+  const a2=eO3(sc(t,.45,.35));
+  if(a2>0){
+    cx.globalAlpha=a2;
+    cx.font='300 108px Space Grotesk,sans-serif';
+    cx.fillStyle=WHT;cx.textAlign='center';cx.textBaseline='middle';
+    cx.fillText('MISSED.',W/2,H/2+60);
+    cx.globalAlpha=1;
+  }
+
+  // `>` sweeps right — motion blur trail
+  if(t>0.75){
+    const x0=remap(t,0.75,1.55,-180,W+180);
+    const spd=Math.abs(W+360)/0.8;
+    const blur=Math.min(spd/2000,1);
+    for(let i=5;i>=0;i--){
+      const bx=x0-i*55*blur;
+      cx.globalAlpha=(6-i)/6*0.85;
+      cx.font='700 128px Space Grotesk,sans-serif';
+      cx.fillStyle=GRN;cx.textAlign='center';cx.textBaseline='middle';
+      cx.fillText('>',bx,H/2-5);
+    }
+    cx.globalAlpha=1;
+  }
+
+  // Text falls off after cursor sweeps
+  if(t>1.5){
+    const fall=eO3(sc(t,1.5,.4));
+    cx.save();
+    cx.globalAlpha=fall;
+    cx.fillStyle=BG;
+    cx.fillRect(0,0,W,H);
+    cx.restore();
+  }
+}
+
+// ── SCENE 2: G2 INBOX 2–6s ──────────────────────────────────
+function drawG2Display(dX,dY,dW,dH,tl){
+  cx.save();
+  cx.beginPath();cx.roundRect(dX+4,dY+4,dW-8,dH-8,6);cx.clip();
+
+  const P=28,LH=52;
+  let y=dY+P;
+
+  // Header
+  if(tl>0.25){
+    const ha=eO3(sc(tl,.25,.3));
+    cx.globalAlpha=ha;
+    cx.font='700 20px Space Mono,monospace';
+    cx.fillStyle=GRN;cx.textAlign='left';cx.textBaseline='top';
+    cx.fillText('VoiceLens | 3 messages',dX+P,y);
+    cx.strokeStyle='rgba(74,222,128,0.3)';cx.lineWidth=1;
+    cx.beginPath();cx.moveTo(dX+P,y+32);cx.lineTo(dX+dW-P,y+32);cx.stroke();
+    cx.globalAlpha=1;
+  }
+  y+=50;
+
+  const rows=[
+    {badge:'[WA]',name:'Mum           ',kind:'text',time:'23:51',snip:'Pick up the kids at 3pm?'},
+    {badge:'[TG]',name:'Work Group    ',kind:'text',time:'02:41',snip:'Meeting moved to 4pm today'},
+    {badge:'[SL]',name:'Aman          ',kind:'voice',time:'00:37',snip:'voice 0:12'},
+  ];
+
+  // Which row `>` selects — changes over time
+  let sel=0;
+  if(tl>2.2)sel=1;
+  if(tl>3.2)sel=0; // back to top after open
+
+  rows.forEach((row,i)=>{
+    const rt=0.4+i*0.45;
+    const ra=eO3(sc(tl,rt,.4));
+    if(ra<=0)return;
+    cx.globalAlpha=ra;
+    const ry=y+i*(LH*2+6);
+    const isSel=sel===i;
+
+    if(isSel){
+      cx.fillStyle='rgba(74,222,128,0.07)';
+      cx.fillRect(dX+4,ry-4,dW-8,LH*2+2);
+    }
+
+    // `>` through-line marker
+    cx.font='400 18px Space Mono,monospace';
+    cx.fillStyle=isSel?GRN:'transparent';
+    cx.textAlign='left';cx.textBaseline='top';
+    cx.fillText('>',dX+P,ry);
+
+    // badge
+    cx.fillStyle=GRN;
+    cx.fillText(row.badge,dX+P+22,ry);
+
+    // name
+    cx.fillStyle=isSel?GRN:WHT;
+    cx.fillText(row.name,dX+P+22+56,ry);
+
+    // kind
+    cx.fillStyle=GRY;
+    cx.fillText(row.kind,dX+dW-P-220,ry);
+
+    // time
+    cx.textAlign='right';
+    cx.fillStyle=GRY;
+    cx.fillText(row.time,dX+dW-P,ry);
+
+    // snippet
+    cx.font='400 15px Space Mono,monospace';
+    cx.fillStyle='rgba(74,222,128,0.55)';
+    cx.textAlign='left';
+    cx.fillText('    '+row.snip,dX+P,ry+LH);
+    cx.globalAlpha=1;
+  });
+
+  // Footer
+  if(tl>1.3){
+    const fa=eO3(sc(tl,1.3,.4))*0.55;
+    cx.globalAlpha=fa;
+    cx.font='400 14px Space Mono,monospace';
+    cx.fillStyle=GRN;cx.textAlign='center';cx.textBaseline='bottom';
+    cx.fillText('swipe: move  |  tap: open',dX+dW/2,dY+dH-P);
+    cx.globalAlpha=1;
+  }
+  cx.restore();
+}
+
+function drawInbox(t){
+  const tl=t-2.0;
+  const dW=860,dH=430;
+  const dX=(W-dW)/2+60,dY=(H-dH)/2;
+
+  // Camera zoom into display
+  const zoom=1+0.28*eO4(sc(tl,1.6,2.2));
+  const zx=dX+dW/2,zy=dY+dH/2;
+  cx.save();
+  cx.translate(zx,zy);cx.scale(zoom,zoom);cx.translate(-zx,-zy);
+
+  // Frame entrance spring
+  const fi=sp(tl,.55);
+  const fs=lerp(0.2,1,fi);
+  cx.save();
+  cx.translate(dX+dW/2,dY+dH/2);cx.scale(fs,fs);cx.translate(-(dX+dW/2),-(dY+dH/2));
+
+  // Bezel
+  rr(dX-10,dY-10,dW+20,dH+20,18,'#161618',null);
+  // Screen
+  rr(dX,dY,dW,dH,8,'#030303',null);
+  // Border
+  cx.strokeStyle='rgba(74,222,128,0.35)';cx.lineWidth=1.5;
+  cx.beginPath();cx.roundRect(dX,dY,dW,dH,8);cx.stroke();
+
+  cx.restore();
+  if(tl>0.28)drawG2Display(cx,dX,dY,dW,dH,tl);
+
+  cx.restore();
+
+  // "Even Realities G2" label
+  if(tl>0.7){
+    const la=eO3(sc(tl,.7,.5));
+    cx.globalAlpha=la*0.5;
+    cx.font='400 17px Space Mono,monospace';
+    cx.fillStyle=GRY;cx.textAlign='center';cx.textBaseline='top';
+    cx.fillText('Even Realities G2  ·  Live Display',W/2,dY+dH+20);
+    cx.globalAlpha=1;
+  }
+}
+
+// ── SCENE 3: VOICE NOTE 6–8.5s ──────────────────────────────
+function drawVoice(t){
+  const tl=t-6.0;
+
+  // Source label
+  cx.globalAlpha=eO3(sc(tl,0,.4));
+  cx.font='400 22px Space Mono,monospace';
+  cx.fillStyle=GRY;cx.textAlign='center';cx.textBaseline='middle';
+  cx.fillText('[WA] Mum  ·  incoming voice note',W/2,H/2-200);
+  cx.globalAlpha=1;
+
+  // Waveform bars (through-line `>` morphed)
+  const wA=eO3(sc(tl,0,.5));
+  const wOut=1-eO3(sc(tl,1.1,.4));
+  if(wA>0&&wOut>0){
+    const nbars=9,bw=10,bg=26;
+    const totalW=nbars*(bw+bg)-bg;
+    const sx=W/2-totalW/2;
+    cx.globalAlpha=wA*wOut;
+    for(let i=0;i<nbars;i++){
+      const ph=i*0.9+tl*9;
+      const bh=160*(0.25+0.75*(0.5+0.5*Math.sin(ph)));
+      cx.fillStyle=GRN;
+      cx.beginPath();cx.roundRect(sx+i*(bw+bg),H/2-bh/2,bw,bh,bw/2);cx.fill();
+    }
+    cx.globalAlpha=1;
+  }
+
+  // Transcript appears word-by-word
+  if(tl>1.0){
+    const words=['"My','package','arrives','today"'];
+    const wp=sc(tl,1.0,1.0);
+    const vis=Math.ceil(wp*words.length);
+    const txt=words.slice(0,vis).join(' ');
+    cx.globalAlpha=eO3(sc(tl,1.0,.4));
+    cx.font='500 54px Space Grotesk,sans-serif';
+    cx.fillStyle=WHT;cx.textAlign='center';cx.textBaseline='middle';
+    cx.fillText(txt,W/2,H/2+16);
+    cx.globalAlpha=1;
+
+    if(tl>1.9){
+      cx.globalAlpha=eO3(sc(tl,1.9,.4))*0.6;
+      cx.font='400 18px Space Mono,monospace';
+      cx.fillStyle=GRY;
+      cx.fillText('faster-whisper  ·  runs entirely on-device',W/2,H/2+92);
+      cx.globalAlpha=1;
+    }
+  }
+
+  // `>` tap-to-reply hint
+  if(tl>2.1){
+    const ha=eO3(sc(tl,2.1,.4));
+    cx.globalAlpha=ha;
+    cx.font='700 34px Space Grotesk,sans-serif';
+    cx.fillStyle=GRN;cx.textAlign='center';cx.textBaseline='middle';
+    cx.fillText('> tap to reply',W/2,H/2+178);
+    cx.globalAlpha=1;
+  }
+}
+
+// ── SCENE 4: REPLY FLOW 8.5–11s ─────────────────────────────
+function drawReply(t){
+  const tl=t-8.5;
+
+  cx.globalAlpha=eO3(sc(tl,0,.35));
+  cx.font='400 22px Space Mono,monospace';
+  cx.fillStyle=GRY;cx.textAlign='center';cx.textBaseline='middle';
+  cx.fillText('Reply to Mum',W/2,H/2-230);
+  cx.globalAlpha=1;
+
+  const isCounting=tl>=1.4;
+
+  if(!isCounting){
+    // Recording: pulsing `●` (through-line transformed)
+    const pulse=0.5+0.5*Math.sin(tl*7);
+    const r=38+pulse*9;
+    cx.globalAlpha=eO3(sc(tl,0,.4));
+    cx.beginPath();cx.arc(W/2,H/2,r,0,Math.PI*2);
+    cx.fillStyle=GRN;cx.fill();
+    cx.font='700 16px Space Mono,monospace';
+    cx.fillStyle=BG;cx.textAlign='center';cx.textBaseline='middle';
+    cx.fillText('REC',W/2,H/2);
+    cx.font='400 26px Space Grotesk,sans-serif';
+    cx.fillStyle=GRN;
+    cx.fillText('Recording... speak now',W/2,H/2+96);
+    cx.globalAlpha=1;
+  } else {
+    const ct=tl-1.4;
+    const num=Math.max(0,5-Math.floor(ct*2.5));
+
+    if(num>0){
+      // Countdown number flashes on each beat
+      const frac=ct%(1/2.5);
+      const nA=1-eO3(clamp(frac/(1/2.5*0.5),0,1))*0.3;
+      cx.globalAlpha=nA;
+      cx.font='700 240px Space Grotesk,sans-serif';
+      cx.fillStyle=GRN;cx.textAlign='center';cx.textBaseline='middle';
+      cx.fillText(String(num),W/2,H/2+20);
+      cx.font='400 22px Space Grotesk,sans-serif';
+      cx.fillStyle=GRY;
+      cx.fillText('swipe: format  ·  dbl-tap: cancel',W/2,H/2+185);
+      cx.globalAlpha=1;
+    } else {
+      // SENT
+      const sa=eO3(sc(ct,2.0,.4));
+      cx.globalAlpha=sa;
+      cx.font='700 160px Space Grotesk,sans-serif';
+      cx.fillStyle=GRN;cx.textAlign='center';cx.textBaseline='middle';
+      cx.fillText('SENT',W/2,H/2+10);
+      cx.font='400 32px Space Grotesk,sans-serif';
+      cx.fillStyle=GRY;
+      cx.fillText('as voice note to Mum',W/2,H/2+118);
+      cx.globalAlpha=1;
+    }
+  }
+}
+
+// ── SCENE 5: PLATFORMS + END CARD 11–15s ────────────────────
+function drawEnd(t){
+  const tl=t-11.0;
+
+  if(tl<2.2){
+    // Platform badges fly in from corners
+    const badges=['[WA]','[TG]','[DC]','[SL]'];
+    const names=['WhatsApp','Telegram','Discord','Slack'];
+    const targets=[[W/2-200,H/2-90],[W/2+200,H/2-90],[W/2-200,H/2+90],[W/2+200,H/2+90]];
+    const origins=[[-200,-200],[W+200,-200],[-200,H+200],[W+200,H+200]];
+
+    badges.forEach((b,i)=>{
+      const p=sp(sc(tl,i*0.08,.7),1,220,24);
+      const x=lerp(origins[i][0],targets[i][0],p);
+      const y=lerp(origins[i][1],targets[i][1],p);
+      rr(x-72,y-36,144,72,10,DGRN,GRN,1.5);
+      cx.font='700 26px Space Mono,monospace';
+      cx.fillStyle=GRN;cx.textAlign='center';cx.textBaseline='middle';
+      cx.fillText(b,x,y-7);
+      cx.font='400 14px Space Mono,monospace';
+      cx.fillStyle=GRY;
+      cx.fillText(names[i],x,y+14);
+    });
+
+    if(tl>1.1){
+      const ta=eO3(sc(tl,1.1,.45));
+      cx.globalAlpha=ta;
+      cx.font='300 76px Space Grotesk,sans-serif';
+      cx.fillStyle=WHT;cx.textAlign='center';cx.textBaseline='middle';
+      cx.fillText('One lens.',W/2,H/2-230);
+      cx.font='300 76px Space Grotesk,sans-serif';
+      cx.fillStyle=GRN;
+      cx.fillText('All platforms.',W/2,H/2+230);
+      cx.globalAlpha=1;
+    }
+  } else {
+    // End card
+    const et=tl-2.2;
+
+    // `>` grows from center into logo mark
+    const lp=sp(sc(et,0,.55),1,160,20);
+    const r=lerp(0,68,lp);
+    const logoY=H/2-85;
+
+    // Circle bg
+    cx.beginPath();cx.arc(W/2,logoY,r,0,Math.PI*2);
+    cx.fillStyle=DGRN;cx.fill();
+    cx.strokeStyle=GRN;cx.lineWidth=1.5;cx.stroke();
+
+    // `>` mark (through-line final form)
+    if(r>8){
+      const fs=Math.round(lerp(0,80,lp));
+      cx.font=`700 ${fs}px Space Grotesk,sans-serif`;
+      cx.fillStyle=GRN;cx.textAlign='center';cx.textBaseline='middle';
+      cx.fillText('>',W/2,logoY);
+    }
+
+    // "VoiceLens" appears letter by letter
+    if(et>0.55){
+      const wp=sc(et,0.55,.85);
+      const word='VoiceLens';
+      const vis=Math.round(wp*word.length);
+      cx.font='600 100px Space Grotesk,sans-serif';
+      cx.fillStyle=WHT;cx.textAlign='center';cx.textBaseline='middle';
+      cx.fillText(word.slice(0,vis),W/2,logoY+130);
+    }
+
+    // Tagline
+    if(et>1.4){
+      cx.globalAlpha=eO3(sc(et,1.4,.5));
+      cx.font='300 34px Space Grotesk,sans-serif';
+      cx.fillStyle=GRY;cx.textAlign='center';cx.textBaseline='middle';
+      cx.fillText('Glasses that actually listen.',W/2,logoY+218);
+      cx.globalAlpha=1;
+    }
+
+    // Platform pills row
+    if(et>2.0){
+      const pa=eO3(sc(et,2.0,.5))*0.55;
+      cx.globalAlpha=pa;
+      cx.font='400 16px Space Mono,monospace';
+      cx.fillStyle=GRN;cx.textAlign='center';cx.textBaseline='middle';
+      cx.fillText('[WA]  [TG]  [DC]  [SL]  ·  local AI  ·  voice in  ·  voice out',W/2,logoY+300);
+      cx.globalAlpha=1;
+    }
+  }
+}
+
+// ── MAIN SEEK ─────────────────────────────────────────────────
+window.seek=function(t){
+  t=clamp(t,0,DUR);
+  cx.clearRect(0,0,W,H);
+  cx.fillStyle=BG;cx.fillRect(0,0,W,H);
+
+  // Global camera: slow push 1→1.04
+  const camZ=1+0.04*eIO(t/DUR);
+  cx.save();
+  cx.translate(W/2,H/2);cx.scale(camZ,camZ);cx.translate(-W/2,-H/2);
+
+  if(t<2.0)       drawHook(t);
+  else if(t<6.0)  drawInbox(t);
+  else if(t<8.5)  drawVoice(t);
+  else if(t<11.0) drawReply(t);
+  else            drawEnd(t);
+
+  cx.restore();
+};
+
+// ── PREVIEW / AUTOPLAY ────────────────────────────────────────
+let startTime=null;
+function animate(ts){
+  if(!startTime)startTime=ts;
+  const t=(ts-startTime)/1000;
+  window.seek(t);
+  if(t<DUR+0.5)requestAnimationFrame(animate);
+}
+
+document.fonts.ready.then(()=>{
+  window.seek(0);
+  // Auto-play when page loads; render.mjs will override via seek()
+  if(!window._renderMode)requestAnimationFrame(animate);
+});
+</script>
+</body>
+</html>
