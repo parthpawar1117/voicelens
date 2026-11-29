@@ -136,7 +136,27 @@ async function onTransition(prev: Nav, next: Nav) {
   }
 }
 
+let tapTimer: ReturnType<typeof window.setTimeout> | null = null
+
 function dispatch(input: Gesture | AppEvent) {
+  // Debounce single tap: hold 180ms in case a double-tap follows.
+  // The simulator fires CLICK_EVENT immediately before DOUBLE_CLICK_EVENT,
+  // causing an unwanted intermediate screen transition on every double-tap.
+  if (input === 'tap') {
+    if (tapTimer !== null) return // already waiting, ignore extra taps
+    tapTimer = window.setTimeout(() => {
+      tapTimer = null
+      _commit('tap')
+    }, 180)
+    return
+  }
+  if (input === 'double_tap') {
+    if (tapTimer !== null) { window.clearTimeout(tapTimer); tapTimer = null }
+  }
+  _commit(input)
+}
+
+function _commit(input: Gesture | AppEvent) {
   const prev = nav
   nav = reduce(nav, input, visibleItems())
   if (nav.screen === 'exit') {
