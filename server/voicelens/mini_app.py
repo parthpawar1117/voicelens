@@ -308,7 +308,7 @@ function updateMeta(){
     if (card) card.classList.toggle('live', active);
     if (dot)  dot.className = active ? 'p-dot on' : 'p-dot';
     if (!meta) return;
-    meta.textContent = msgs ? msgs + (msgs === 1 ? ' message' : ' messages') : '';
+    meta.textContent = '';
   });
   document.getElementById('stat-total').textContent = _inboxItems.length;
   renderGraph();
