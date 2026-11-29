@@ -39,3 +39,31 @@ matrix/conduit-data/
 matrix/appservices/
 matrix/.admin_token
 matrix/.bridge_room
+matrix/synapse-data/homeserver.db
+matrix/synapse-data/homeserver.db-shm
+matrix/synapse-data/homeserver.db-wal
+matrix/synapse-data/localhost.signing.key
+matrix/synapse-data/media_store/
+matrix/synapse-data/localhost.log.config
+matrix/whatsapp-bridge/data/mautrix-whatsapp.db
+matrix/whatsapp-bridge/data/mautrix-whatsapp.db-shm
+matrix/whatsapp-bridge/data/mautrix-whatsapp.db-wal
+matrix/whatsapp-bridge/data/logs/
+matrix/discord-bridge/data/*.db
+matrix/discord-bridge/data/*.db-shm
+matrix/discord-bridge/data/*.db-wal
+matrix/discord-bridge/data/logs/
+matrix/slack-bridge/data/*.db
+matrix/slack-bridge/data/*.db-shm
+matrix/slack-bridge/data/*.db-wal
+matrix/slack-bridge/data/logs/
+matrix/conduit.toml.bak
+
+# Showreel — rendered frames and compiled output are generated artifacts
+showreel/frames/
+showreel/node_modules/
+showreel/audio.wav
+showreel/voicelens_showreel.mp4
+
+# Claude MCP internal state
+.playwright-mcp/
