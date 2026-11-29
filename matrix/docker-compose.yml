@@ -23,6 +23,30 @@ services:
     networks:
       - matrix
 
+  discord-bridge:
+    image: dock.mau.dev/mautrix/discord:latest
+    restart: unless-stopped
+    entrypoint: ["sh", "/bridge/startup.sh"]
+    volumes:
+      - ./discord-bridge/data:/data
+      - ./discord-bridge/startup.sh:/bridge/startup.sh:ro
+    depends_on:
+      - synapse
+    networks:
+      - matrix
+
+  slack-bridge:
+    image: dock.mau.dev/mautrix/slack:latest
+    restart: unless-stopped
+    entrypoint: ["sh", "/bridge/startup.sh"]
+    volumes:
+      - ./slack-bridge/data:/data
+      - ./slack-bridge/startup.sh:/bridge/startup.sh:ro
+    depends_on:
+      - synapse
+    networks:
+      - matrix
+
   whatsapp-bridge:
     image: dock.mau.dev/mautrix/whatsapp:latest
     restart: unless-stopped
