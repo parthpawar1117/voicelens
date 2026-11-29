@@ -6,7 +6,7 @@
 export const LINE_CHARS = 48
 export const SCREEN_LINES = 10
 const BODY_LINES = SCREEN_LINES - 2 // header + footer
-const ITEMS_PER_SCREEN = 8 // single-line rows; 1 header + 8 items + 1 footer = SCREEN_LINES
+const ITEMS_PER_SCREEN = 4 // 2-line rows: 1 header + 4×2 + 1 footer = 10
 
 export interface Item {
   id: number
@@ -71,12 +71,14 @@ export function inboxScreen(items: Item[], selectedId: number | null, smart = fa
   const lines = [canUp ? withIndicator(headerBase, '▲') : clip(headerBase, LINE_CHARS)]
   for (const [offset, item] of items.slice(start, start + ITEMS_PER_SCREEN).entries()) {
     const mark = start + offset === selected ? '>' : ' '
-    const name = clip(item.chat_name, 10)
+    const name = clip(item.chat_name, 14)
     const snippet = (item.summary || item.text).replace(/\s+/g, ' ')
-    const prefix = `${mark} ${sourceBadge(item)} ${item.received_at}  ${name}  `
-    lines.push(clip(prefix + snippet, LINE_CHARS))
+    // Line 1: selection mark + badge + time + chat name
+    lines.push(clip(`${mark} ${sourceBadge(item)} ${item.received_at}  ${name}`, LINE_CHARS))
+    // Line 2: message snippet, indented
+    lines.push(clip(`  ${snippet}`, LINE_CHARS))
   }
-  const footerBase = 'swipe to move | tap to open'
+  const footerBase = 'swipe | tap to open'
   lines.push(canDown ? withIndicator(footerBase, '▼') : footerBase)
   return lines.join('\n')
 }
