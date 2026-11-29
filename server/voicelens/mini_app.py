@@ -168,7 +168,7 @@ input:checked+.tog-track::before{transform:translateX(20px)}
     <div class="section-label">Inbox</div>
     <div class="stats-card">
       <div class="stats-head">
-        <div class="stats-eyebrow">Telegram</div>
+        <div class="stats-eyebrow">All Platforms</div>
         <div class="stats-period">This session</div>
       </div>
       <div class="stats-row">
@@ -295,10 +295,9 @@ function updateMeta(){
     const active = chats.length - muted;
     meta.textContent = active + (active === 1 ? ' chat' : ' chats') + (muted ? ' · ' + muted + ' muted' : '');
   });
-  const tg = _inboxItems.filter(i => i.source === 'telegram');
-  document.getElementById('stat-total').textContent = tg.length;
-  document.getElementById('stat-voice').textContent = tg.filter(i => i.kind === 'voice').length;
-  document.getElementById('stat-text').textContent  = tg.filter(i => i.kind === 'text').length;
+  document.getElementById('stat-total').textContent = _inboxItems.length;
+  document.getElementById('stat-voice').textContent = _inboxItems.filter(i => i.kind === 'voice').length;
+  document.getElementById('stat-text').textContent  = _inboxItems.filter(i => i.kind === 'text').length;
 }
 
 function setSmartUi(enabled, msg){
