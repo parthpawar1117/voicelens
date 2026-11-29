@@ -102,14 +102,31 @@ export function messageScreen(item: Item, page: number, suggestion: string | nul
   const canDown = p < pages - 1
   const headerRaw = `${prefix}${clip(item.chat_name, 18)} | ${kindLabel(item)} | ${item.received_at}`
   const header = canUp ? withIndicator(headerRaw, '▲') : clip(headerRaw, LINE_CHARS)
+
+  // Page 0 with a summary: show summary block before the full text
+  if (p === 0 && item.summary) {
+    const summaryLines = [`AI: ${item.summary}`, '---']
+    const bodyBudget = BODY_LINES - summaryLines.length
+    const body = bodyLines(item).slice(0, bodyBudget)
+    const hintBase = suggestion
+      ? `tap to send | hold to record | dbl-tap back`
+      : pages > 1 ? `1/${pages} | swipe | dbl-tap back` : 'hold to reply | dbl-tap back'
+    const hint = canDown ? withIndicator(hintBase, '▼') : hintBase
+    const aiLine = suggestion ? clip(`reply: ${suggestion}`, LINE_CHARS) : null
+    const lines = [header, ...summaryLines, ...body]
+    if (aiLine) lines.push(aiLine)
+    lines.push(hint)
+    return lines.join('\n')
+  }
+
   if (suggestion) {
     const body = bodyLines(item).slice(p * BODY_LINES, (p + 1) * (BODY_LINES - 1))
     const hintBase = `tap to send | hold to record | dbl-tap back`
     const hint = canDown ? withIndicator(hintBase, '▼') : hintBase
-    return [header, ...body, clip(`AI: ${suggestion}`, LINE_CHARS), hint].join('\n')
+    return [header, ...body, clip(`reply: ${suggestion}`, LINE_CHARS), hint].join('\n')
   }
   const body = bodyLines(item).slice(p * BODY_LINES, (p + 1) * BODY_LINES)
-  const hintBase = pages > 1 ? `${p + 1}/${pages} · swipe · dbl-tap back` : 'hold to reply | dbl-tap back'
+  const hintBase = pages > 1 ? `${p + 1}/${pages} | swipe | dbl-tap back` : 'hold to reply | dbl-tap back'
   const hint = canDown ? withIndicator(hintBase, '▼') : hintBase
   return [header, ...body, hint].join('\n')
 }
