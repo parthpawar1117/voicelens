@@ -38,6 +38,7 @@ from voicelens.transcribe import transcribe_voice_note  # noqa: E402
 
 TMP = SERVER_DIR / "tmp"
 BACKFILL_PER_CHAT = 10
+BACKFILL_MAX_AGE_S = 3600  # ignore messages older than 1 hour on startup
 
 
 def chat_title(chat, me_id: int) -> str:
@@ -96,11 +97,13 @@ async def main() -> None:
         await client.get_dialogs()
 
         # Load recent history so the inbox isn't empty after a restart.
+        from datetime import datetime, timezone
+        startup_cutoff = datetime.now(timezone.utc).timestamp() - BACKFILL_MAX_AGE_S
         for chat_id in watched:
             try:
                 chat = await client.get_entity(chat_id)
                 history = [m async for m in client.iter_messages(chat_id, limit=BACKFILL_PER_CHAT)
-                           if should_show(m, me.id)]
+                           if should_show(m, me.id) and m.date.timestamp() > startup_cutoff]
                 added = await backfill(history, inbox, chat_name=chat_title(chat, me.id), transcribe=transcribe)
                 print(f"Loaded {added} recent message(s) from {chat_title(chat, me.id)}.")
             except Exception as err:  # one unknown chat must not stop the server
