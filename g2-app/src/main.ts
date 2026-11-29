@@ -197,7 +197,10 @@ async function poll() {
     smart = latest.smart
     if (wasEmpty && nav.selectedId === null) nav = initialNav(visibleItems())
   }
-  await draw()
+  // Only push a draw from the poll loop on the inbox screen.
+  // On message/recording/thinking/confirm screens the user is interacting;
+  // a background bridge call would block their taps for 1–2 s.
+  if (nav.screen === 'inbox') await draw()
 }
 
 const unsubscribe = bridge.onEvenHubEvent(event => {
