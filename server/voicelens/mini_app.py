@@ -296,18 +296,19 @@ function pick(chatId, filter){
 }
 
 function updateMeta(){
+  const srcCount = {};
+  _inboxItems.forEach(i => { if (i.source) srcCount[i.source] = (srcCount[i.source] || 0) + 1; });
   ['telegram','whatsapp','discord','slack'].forEach(src => {
     const chats = _chats.filter(c => c.source === src);
+    const msgs  = srcCount[src] || 0;
     const dot  = document.getElementById('dot-' + src);
     const meta = document.getElementById('meta-' + src);
     const card = document.getElementById('card-' + src);
-    if (card) card.classList.toggle('live', chats.length > 0);
-    if (dot)  dot.className  = chats.length ? 'p-dot on' : 'p-dot';
+    const active = chats.length > 0;
+    if (card) card.classList.toggle('live', active);
+    if (dot)  dot.className = active ? 'p-dot on' : 'p-dot';
     if (!meta) return;
-    if (!chats.length) { meta.textContent = 'No chats'; return; }
-    const muted  = chats.filter(c => c.filter === 'muted').length;
-    const active = chats.length - muted;
-    meta.textContent = active + (active === 1 ? ' chat' : ' chats') + (muted ? ' · ' + muted + ' muted' : '');
+    meta.textContent = msgs ? msgs + (msgs === 1 ? ' message' : ' messages') : '';
   });
   document.getElementById('stat-total').textContent = _inboxItems.length;
   renderGraph();
