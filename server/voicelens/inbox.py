@@ -81,7 +81,14 @@ class Inbox:
                     best[item.chat_id] = item
 
             if smart_order is not None:
+                smart_set = set(smart_order)
                 ordered = [best[cid] for cid in smart_order if cid in best]
+                # Chats that arrived after scoring: append sorted by recency
+                unscored = sorted(
+                    [item for cid, item in best.items() if cid not in smart_set],
+                    key=lambda i: i.ts_ms, reverse=True,
+                )
+                ordered.extend(unscored)
             else:
                 # Sort by the most-recent message timestamp for each chat (newest first).
                 # ts_ms (epoch ms from Matrix) handles midnight crossover correctly.
