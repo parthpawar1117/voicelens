@@ -46,6 +46,27 @@ def _source_from_state(state_events: list[dict]) -> str:
     return "matrix"
 
 
+# mautrix bridge sender patterns: @_discord_ID:hs, @telegram_ID:hs, etc.
+_SENDER_PREFIXES: list[tuple[str, str]] = [
+    ("_discord_", "discord"),
+    ("discord_",  "discord"),
+    ("_slack_",   "slack"),
+    ("slack_",    "slack"),
+    ("telegram_", "telegram"),
+    ("_telegram_","telegram"),
+    ("whatsapp_", "whatsapp"),
+    ("_whatsapp_","whatsapp"),
+]
+
+def _source_from_sender(sender: str) -> str | None:
+    """Fallback: detect bridge from the sender's localpart naming convention."""
+    local = sender.split(":")[0].lstrip("@")
+    for prefix, source in _SENDER_PREFIXES:
+        if local.startswith(prefix):
+            return source
+    return None
+
+
 def _stable_id(s: str) -> int:
     """48-bit positive integer derived from an arbitrary string (event / room id).
 
@@ -141,19 +162,25 @@ class MatrixFeed:
         return self._room_sources.get(room_id, "matrix")
 
     async def _ensure_room_name(self, client: httpx.AsyncClient, room_id: str) -> None:
-        """Fetch and cache room name from homeserver if not already known."""
+        """Fetch and cache room name, trying m.room.name then canonical_alias."""
         if room_id in self._room_names:
             return
-        try:
-            from urllib.parse import quote
-            url = f"{self._url}/_matrix/client/v3/rooms/{quote(room_id, safe='')}/state/m.room.name"
-            r = await client.get(url, headers=self._headers(), timeout=5)
-            if r.status_code == 200:
-                name = r.json().get("name", "").strip()
-                if name:
-                    self._room_names[room_id] = name
-        except Exception:
-            pass
+        from urllib.parse import quote
+        encoded = quote(room_id, safe="")
+        base = f"{self._url}/_matrix/client/v3/rooms/{encoded}/state"
+        for endpoint, extractor in [
+            (f"{base}/m.room.name",           lambda d: d.get("name", "").strip()),
+            (f"{base}/m.room.canonical_alias", lambda d: (d.get("alias") or "").lstrip("#").split(":")[0].strip()),
+        ]:
+            try:
+                r = await client.get(endpoint, headers=self._headers(), timeout=5)
+                if r.status_code == 200:
+                    name = extractor(r.json())
+                    if name:
+                        self._room_names[room_id] = name
+                        return
+            except Exception:
+                pass
 
     # ── Event processing ──────────────────────────────────────────────────────
 
@@ -224,6 +251,11 @@ class MatrixFeed:
         if _skip_sender(sender):
             return
         await self._ensure_room_name(client, room_id)
+        # If room source is still unknown, try inferring it from the sender localpart
+        if self._room_sources.get(room_id, "matrix") == "matrix":
+            inferred = _source_from_sender(sender)
+            if inferred:
+                self._room_sources[room_id] = inferred
         msgtype = event.get("content", {}).get("msgtype", "")
         try:
             if msgtype in ("m.audio", "m.file"):
