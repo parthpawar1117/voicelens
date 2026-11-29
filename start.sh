@@ -47,9 +47,9 @@ echo " ready."
 open_window "G2 Simulator" \
   "cd '${ROOT}/g2-app' && npm run simulate; exec bash"
 
-# 4 — Cloudflare named tunnel (permanent URL: https://voicelens.aexiz.in)
+# 4 — Cloudflare named tunnel with watchdog (auto-restarts if it dies)
 open_window "Cloudflare Tunnel" \
-  "cloudflared tunnel --config ~/.cloudflared/config.yml run voicelens 2>&1 | tee /tmp/vl_tunnel.log; exec bash"
+  "'${ROOT}/tunnel-watch.sh'; exec bash"
 
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
