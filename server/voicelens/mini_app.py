@@ -343,6 +343,12 @@ async function loadInbox(){
 loadChats(); loadSmartMode(); loadInbox();
 setInterval(loadChats, 6000);
 setInterval(loadInbox, 8000);
+
+// Refresh immediately when user returns to the mini app
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { loadChats(); loadInbox(); loadSmartMode(); }
+});
+if (tg) tg.onEvent('activated', () => { loadChats(); loadInbox(); });
 </script>
 </body>
 </html>"""
