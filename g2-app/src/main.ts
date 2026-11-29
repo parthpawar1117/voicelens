@@ -78,6 +78,8 @@ await bridge.rebuildPageContainer(
 async function draw() {
   if (drawing) { pendingDraw = true; return }
   drawing = true
+  // Safety: if the bridge call hangs, unstick after 2.5 s so pending draws aren't lost.
+  const safetyTimer = window.setTimeout(() => { drawing = false; if (pendingDraw) { pendingDraw = false; void draw() } }, 2500)
   try {
     void reportUiState(SERVER_URL, nav)
     const content = online ? render(nav, visibleItems(), smart) : `VoiceLens\n\nCan't reach the VoiceLens server\n${SERVER_URL}\n\nStart it: server/run.py`
@@ -87,6 +89,7 @@ async function draw() {
       await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: 1, containerName: 'main', content }))
     }
   } finally {
+    window.clearTimeout(safetyTimer)
     drawing = false
     if (pendingDraw) { pendingDraw = false; void draw() }
   }
@@ -132,7 +135,7 @@ async function onTransition(prev: Nav, next: Nav) {
     dispatch(ok ? { type: 'sent' } : { type: 'error', message: 'Sending failed. Nothing was sent.' })
   }
   if (next.screen === 'sent') {
-    window.setTimeout(() => dispatch({ type: 'done' }), 2000)
+    window.setTimeout(() => dispatch({ type: 'done' }), 1200)
   }
 }
 

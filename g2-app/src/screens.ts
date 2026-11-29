@@ -57,11 +57,6 @@ function kindLabel(item: Item): string {
   return `voice ${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}`
 }
 
-function kindMark(item: Item): string {
-  if (item.kind === 'text') return 'txt'
-  const d = Math.round(item.duration ?? 0)
-  return `(v) ${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}`
-}
 
 export function inboxScreen(items: Item[], selectedId: number | null, smart = false): string {
   if (items.length === 0) {
@@ -77,7 +72,6 @@ export function inboxScreen(items: Item[], selectedId: number | null, smart = fa
   for (const [offset, item] of items.slice(start, start + ITEMS_PER_SCREEN).entries()) {
     const mark = start + offset === selected ? '>' : ' '
     const name = clip(item.chat_name, 10)
-    const km = kindMark(item)
     const snippet = (item.summary || item.text).replace(/\s+/g, ' ')
     const prefix = `${mark} ${sourceBadge(item)} ${item.received_at}  ${name}  `
     lines.push(clip(prefix + snippet, LINE_CHARS))
