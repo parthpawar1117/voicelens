@@ -353,12 +353,21 @@ async function loadInbox(){
   try{ const r = await fetch('/inbox'); const d = await r.json(); _inboxItems = d.items || []; updateMeta(); }catch{}
 }
 
+// SSE replaces inbox polling — server pushes on every change, no timer throttling
+function connectInboxSSE(){
+  const es = new EventSource('/inbox/stream');
+  es.onmessage = e => {
+    try { const d = JSON.parse(e.data); _inboxItems = d.items || []; updateMeta(); } catch{}
+  };
+  es.onerror = () => { es.close(); setTimeout(connectInboxSSE, 3000); };
+}
+connectInboxSSE();
+
 loadChats(); loadSmartMode(); loadInbox();
 setInterval(loadChats, 4000);
-setInterval(loadInbox, 3000);
 
-// Refresh immediately when user returns — timers throttle when WebView loses focus
-function onResume(){ loadInbox(); loadChats(); }
+// Refresh chats when user returns; inbox is handled by SSE
+function onResume(){ loadChats(); loadInbox(); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) onResume(); });
 window.addEventListener('focus', onResume);
 if (tg) {

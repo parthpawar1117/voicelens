@@ -7,9 +7,12 @@ import binascii
 import logging
 from typing import Literal
 
+import asyncio
+import json
+
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel
 
 from voicelens.inbox import Inbox
@@ -96,6 +99,27 @@ def create_app(
         smart_order = sc.sorted_chat_ids() if sc else None
         items = [x.to_dict() for x in app.state.inbox.display_items(smart_order=smart_order)]
         return {"count": len(items), "items": items, "smart": bool(smart_order is not None)}
+
+    @app.get("/inbox/stream")
+    async def inbox_stream() -> StreamingResponse:
+        """SSE stream — pushes inbox state whenever it changes. Immune to client timer throttling."""
+        async def generate():
+            last_sig = None
+            while True:
+                sc: SmartScorer | None = app.state.scorer
+                smart_order = sc.sorted_chat_ids() if sc else None
+                items = [x.to_dict() for x in app.state.inbox.display_items(smart_order=smart_order)]
+                sig = (len(items), items[0]["id"] if items else None)
+                if sig != last_sig:
+                    payload = json.dumps({"count": len(items), "items": items, "smart": bool(smart_order is not None)})
+                    yield f"data: {payload}\n\n"
+                    last_sig = sig
+                await asyncio.sleep(1)
+        return StreamingResponse(
+            generate(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     @app.get("/smart-mode")
     def get_smart_mode() -> dict:
