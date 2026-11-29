@@ -49,15 +49,16 @@ html,body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,s
   transition:transform .12s;
 }
 .p-card:active{transform:scale(.95)}
+.p-card.live{border-color:#FF6600;border-width:1.5px}
 
-/* status ring — empty when no chats, filled when active */
+/* status ring — empty when no chats, filled orange when active */
 .p-dot{
   position:absolute;top:14px;right:14px;
   width:8px;height:8px;border-radius:50%;
   border:1.5px solid var(--text3);
   background:transparent;transition:all .25s;
 }
-.p-dot.on{background:var(--dark);border-color:var(--dark)}
+.p-dot.on{background:#FF6600;border-color:#FF6600}
 
 .p-name{font-size:15px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--text)}
 .p-meta{font-size:11px;color:var(--text2);margin-top:5px;line-height:1.4}
@@ -139,22 +140,22 @@ input:checked+.tog-track::before{transform:translateX(20px)}
   <div class="section">
     <div class="section-label">Platforms</div>
     <div class="p-grid">
-      <div class="p-card" onclick="openPlatform('telegram')">
+      <div class="p-card" id="card-telegram" onclick="openPlatform('telegram')">
         <div class="p-dot" id="dot-telegram"></div>
         <div class="p-name">Telegram</div>
         <div class="p-meta" id="meta-telegram"></div>
       </div>
-      <div class="p-card" onclick="openPlatform('whatsapp')">
+      <div class="p-card" id="card-whatsapp" onclick="openPlatform('whatsapp')">
         <div class="p-dot" id="dot-whatsapp"></div>
         <div class="p-name">WhatsApp</div>
         <div class="p-meta" id="meta-whatsapp"></div>
       </div>
-      <div class="p-card" onclick="openPlatform('discord')">
+      <div class="p-card" id="card-discord" onclick="openPlatform('discord')">
         <div class="p-dot" id="dot-discord"></div>
         <div class="p-name">Discord</div>
         <div class="p-meta" id="meta-discord"></div>
       </div>
-      <div class="p-card" onclick="openPlatform('slack')">
+      <div class="p-card" id="card-slack" onclick="openPlatform('slack')">
         <div class="p-dot" id="dot-slack"></div>
         <div class="p-name">Slack</div>
         <div class="p-meta" id="meta-slack"></div>
@@ -285,6 +286,8 @@ function updateMeta(){
     const chats = _chats.filter(c => c.source === src);
     const dot  = document.getElementById('dot-' + src);
     const meta = document.getElementById('meta-' + src);
+    const card = document.getElementById('card-' + src);
+    if (card) card.classList.toggle('live', chats.length > 0);
     if (dot)  dot.className  = chats.length ? 'p-dot on' : 'p-dot';
     if (!meta) return;
     if (!chats.length) { meta.textContent = 'No chats'; return; }
