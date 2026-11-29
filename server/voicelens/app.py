@@ -109,7 +109,7 @@ def create_app(
                 sc: SmartScorer | None = app.state.scorer
                 smart_order = sc.sorted_chat_ids() if sc else None
                 items = [x.to_dict() for x in app.state.inbox.display_items(smart_order=smart_order)]
-                sig = (len(items), items[0]["id"] if items else None)
+                sig = tuple(i["id"] for i in items)
                 if sig != last_sig:
                     payload = json.dumps({"count": len(items), "items": items, "smart": bool(smart_order is not None)})
                     yield f"data: {payload}\n\n"

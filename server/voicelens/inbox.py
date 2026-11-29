@@ -35,8 +35,8 @@ class InboxItem:
         return asdict(self)
 
 
-MAX_MESSAGES = 20  # global cap — only the 20 newest messages kept, across all platforms
-MAX_CHATS = MAX_MESSAGES  # at most one row per chat on the G2 display
+MAX_MESSAGES = 100  # global cap across all platforms
+MAX_CHATS = 20      # one row per chat on the G2 display
 
 
 class Inbox:
