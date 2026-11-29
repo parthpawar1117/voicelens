@@ -33,6 +33,8 @@ let smart = false
 let voiceOnly = false
 let chunks: Uint8Array[] = []
 let ticker: number | null = null
+let drawing = false
+let pendingDraw = false
 
 function buildMenu(): MenuContainerProperty {
   return new MenuContainerProperty({
@@ -74,12 +76,20 @@ await bridge.rebuildPageContainer(
 )
 
 async function draw() {
-  void reportUiState(SERVER_URL, nav)
-  const content = online ? render(nav, visibleItems(), smart) : `VoiceLens\n\nCan't reach the VoiceLens server\n${SERVER_URL}\n\nStart it: server/run.py`
-  if (content === shown) return
-  shown = content
-  setTranscript(content, '')
-  await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: 1, containerName: 'main', content }))
+  if (drawing) { pendingDraw = true; return }
+  drawing = true
+  try {
+    void reportUiState(SERVER_URL, nav)
+    const content = online ? render(nav, visibleItems(), smart) : `VoiceLens\n\nCan't reach the VoiceLens server\n${SERVER_URL}\n\nStart it: server/run.py`
+    if (content !== shown) {
+      shown = content
+      setTranscript(content, '')
+      await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: 1, containerName: 'main', content }))
+    }
+  } finally {
+    drawing = false
+    if (pendingDraw) { pendingDraw = false; void draw() }
+  }
 }
 
 function stopTicker() {
