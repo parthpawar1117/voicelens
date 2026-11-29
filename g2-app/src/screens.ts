@@ -6,7 +6,7 @@
 export const LINE_CHARS = 48
 export const SCREEN_LINES = 10
 const BODY_LINES = SCREEN_LINES - 2 // header + footer
-const ITEMS_PER_SCREEN = 4 // 2-line rows: 1 header + 4×2 + 1 footer = 10
+const ITEMS_PER_SCREEN = 3 // 2-line rows + separator: 1 header + 3×2 + 2 sep + 1 footer = 10
 
 export interface Item {
   id: number
@@ -68,15 +68,16 @@ export function inboxScreen(items: Item[], selectedId: number | null, smart = fa
   const canUp = start > 0
   const canDown = start + ITEMS_PER_SCREEN < items.length
   const headerBase = `VoiceLens${tag}`
+  const SEP = '- '.repeat(LINE_CHARS / 2).trimEnd()
+  const slice = items.slice(start, start + ITEMS_PER_SCREEN)
   const lines = [canUp ? withIndicator(headerBase, '▲') : clip(headerBase, LINE_CHARS)]
-  for (const [offset, item] of items.slice(start, start + ITEMS_PER_SCREEN).entries()) {
+  for (const [offset, item] of slice.entries()) {
     const mark = start + offset === selected ? '>' : ' '
     const name = clip(item.chat_name, 14)
     const snippet = (item.summary || item.text).replace(/\s+/g, ' ')
-    // Line 1: selection mark + badge + time + chat name
     lines.push(clip(`${mark} ${sourceBadge(item)} ${item.received_at}  ${name}`, LINE_CHARS))
-    // Line 2: message snippet, indented
     lines.push(clip(`  ${snippet}`, LINE_CHARS))
+    if (offset < slice.length - 1) lines.push(SEP)
   }
   const footerBase = 'swipe | tap to open'
   lines.push(canDown ? withIndicator(footerBase, '▼') : footerBase)
