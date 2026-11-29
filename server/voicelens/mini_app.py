@@ -329,6 +329,7 @@ async function toggleSmart(on){
   document.getElementById('smart-status').textContent = on ? 'Enabling…' : 'Disabling…';
   try{
     const r = await fetch('/smart-mode', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:on})});
+    if (!r.ok) throw new Error('server error');
     const d = await r.json(); setSmartUi(d.enabled, d.enabled ? 'AI ranking active' : '');
   }catch{
     document.getElementById('smart-status').textContent = 'Error — try again';

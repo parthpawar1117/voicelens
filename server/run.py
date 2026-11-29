@@ -32,6 +32,7 @@ from voicelens.local_whisper import LocalWhisper  # noqa: E402
 from voicelens.matrix_feed import MatrixFeed  # noqa: E402
 from voicelens.matrix_sender import MatrixSender  # noqa: E402
 from voicelens.reply import ReplyService  # noqa: E402
+from voicelens.scorer import SmartScorer  # noqa: E402
 from devtools.demo_friend import bot_id_from_token  # noqa: E402
 from voicelens.transcribe import transcribe_voice_note  # noqa: E402
 
@@ -139,8 +140,9 @@ async def main() -> None:
         replies = ReplyService(inbox=inbox, stt=local.transcribe_pcm, telegram=TelegramSender(),
                                watched=watched, matrix=matrix_sender, tmp_dir=TMP)
 
+        scorer = SmartScorer()
         server = uvicorn.Server(uvicorn.Config(
-            create_app(inbox, replies=replies, watch_list=watch_list), host="127.0.0.1", port=settings.port, log_level="warning",
+            create_app(inbox, replies=replies, watch_list=watch_list, scorer=scorer), host="127.0.0.1", port=settings.port, log_level="warning",
         ))
         print(f"Inbox API on http://127.0.0.1:{settings.port}/inbox")
 
