@@ -67,14 +67,14 @@ html,body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,s
 .stats-card{
   background:var(--dark);border-radius:var(--r);padding:20px;
 }
-.stats-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.stats-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
 .stats-eyebrow{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.14em;color:rgba(255,255,255,.35)}
 .stats-period{font-size:10px;color:rgba(255,255,255,.25);letter-spacing:.03em}
-.stats-row{display:flex;align-items:flex-end}
-.stat{flex:1}
-.stat-num{font-size:36px;font-weight:900;letter-spacing:-2px;line-height:1;color:#fff}
-.stat-lbl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:rgba(255,255,255,.35);margin-top:5px}
-.stat-div{width:1px;background:rgba(255,255,255,.08);margin:0 14px;height:44px;align-self:center}
+.stats-big{margin-bottom:20px}
+.stat-num{font-size:48px;font-weight:900;letter-spacing:-3px;line-height:1;color:#fff}
+.stat-lbl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:rgba(255,255,255,.35);margin-top:6px}
+.graph-area{height:72px;width:100%}
+.graph-area svg{width:100%;height:100%;display:block;overflow:visible}
 
 /* ── Smart Mode card ──────────────── */
 .smart-card{background:var(--card);border-radius:var(--r);border:1px solid var(--stroke);padding:20px}
@@ -163,7 +163,7 @@ input:checked+.tog-track::before{transform:translateX(20px)}
     </div>
   </div>
 
-  <!-- Inbox stats — counts from /inbox, zero extra backend -->
+  <!-- Inbox stats — counts + activity graph from /inbox -->
   <div class="section">
     <div class="section-label">Inbox</div>
     <div class="stats-card">
@@ -171,21 +171,12 @@ input:checked+.tog-track::before{transform:translateX(20px)}
         <div class="stats-eyebrow">All Platforms</div>
         <div class="stats-period">This session</div>
       </div>
-      <div class="stats-row">
-        <div class="stat">
-          <div class="stat-num" id="stat-total">0</div>
-          <div class="stat-lbl">Total</div>
-        </div>
-        <div class="stat-div"></div>
-        <div class="stat">
-          <div class="stat-num" id="stat-voice">0</div>
-          <div class="stat-lbl">Voice</div>
-        </div>
-        <div class="stat-div"></div>
-        <div class="stat">
-          <div class="stat-num" id="stat-text">0</div>
-          <div class="stat-lbl">Text</div>
-        </div>
+      <div class="stats-big">
+        <div class="stat-num" id="stat-total">0</div>
+        <div class="stat-lbl">Notifications captured</div>
+      </div>
+      <div class="graph-area">
+        <svg id="notify-graph" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"></svg>
       </div>
     </div>
   </div>
@@ -236,12 +227,35 @@ const FILTERS = [{key:'all',label:'All'},{key:'voice',label:'Voice'},{key:'text'
 
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 
+function renderGraph(){
+  const svg = document.getElementById('notify-graph');
+  if (!svg) return;
+  const BUCKETS = 16, BUCKET_MS = 15 * 60 * 1000;
+  const now = Date.now();
+  const counts = Array(BUCKETS).fill(0);
+  _inboxItems.forEach(item => {
+    if (!item.ts_ms) return;
+    const b = Math.floor((now - item.ts_ms) / BUCKET_MS);
+    if (b >= 0 && b < BUCKETS) counts[BUCKETS - 1 - b]++;
+  });
+  const max = Math.max(1, ...counts);
+  const W = 280, H = 72, gap = 4;
+  const barW = (W - gap * (BUCKETS - 1)) / BUCKETS;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = counts.map((c, i) => {
+    const h = Math.max(3, (c / max) * H);
+    const x = i * (barW + gap);
+    const y = H - h;
+    const op = c > 0 ? '1' : '0.12';
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="#FF6600" fill-opacity="${op}"/>`;
+  }).join('');
+}
+
 function openPlatform(src){
   _currentPlatform = src;
   const chats = _chats.filter(c => c.source === src);
   document.getElementById('detail-title').textContent = P_NAMES[src] || src;
-  document.getElementById('detail-sub').textContent =
-    chats.length ? chats.length + ' chat' + (chats.length !== 1 ? 's' : '') + ' monitored' : 'No chats yet';
+  document.getElementById('detail-sub').textContent = chats.length ? 'Monitoring' : 'No chats yet';
   renderChatList(chats);
   document.getElementById('view-home').classList.add('hidden');
   document.getElementById('view-platform').classList.remove('hidden');
@@ -296,8 +310,7 @@ function updateMeta(){
     meta.textContent = active + (active === 1 ? ' chat' : ' chats') + (muted ? ' · ' + muted + ' muted' : '');
   });
   document.getElementById('stat-total').textContent = _inboxItems.length;
-  document.getElementById('stat-voice').textContent = _inboxItems.filter(i => i.kind === 'voice').length;
-  document.getElementById('stat-text').textContent  = _inboxItems.filter(i => i.kind === 'text').length;
+  renderGraph();
 }
 
 function setSmartUi(enabled, msg){

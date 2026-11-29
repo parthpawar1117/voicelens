@@ -72,7 +72,7 @@ export function inboxScreen(items: Item[], selectedId: number | null, smart = fa
   const tag = smart ? ' SMART' : ''
   const canUp = start > 0
   const canDown = start + ITEMS_PER_SCREEN < items.length
-  const headerBase = `VoiceLens${tag} | ${items.length} message${items.length === 1 ? '' : 's'}`
+  const headerBase = `VoiceLens${tag}`
   const lines = [canUp ? withIndicator(headerBase, '▲') : clip(headerBase, LINE_CHARS)]
   for (const [offset, item] of items.slice(start, start + ITEMS_PER_SCREEN).entries()) {
     const mark = start + offset === selected ? '>' : ' '
