@@ -52,7 +52,7 @@ open_window "Cloudflare Tunnel" \
   "cloudflared tunnel --url http://localhost:8787 --no-autoupdate 2>&1 | tee /tmp/vl_tunnel.log; exec bash"
 
 # Give the tunnel a moment then print the URL here too
-sleep 5
+sleep 12
 TUNNEL_URL=$(grep -o 'https://[^ ]*\.trycloudflare\.com' /tmp/vl_tunnel.log 2>/dev/null | head -1 || true)
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
