@@ -4,6 +4,9 @@ import {
   TextContainerProperty,
   CreateStartUpPageContainer,
   TextContainerUpgrade,
+  MenuContainerProperty,
+  MenuItemProperty,
+  RebuildPageContainer,
 } from '@evenrealities/even_hub_sdk'
 import { cancelReply, fetchInbox, prepareReply, reportUiState, sendReply, suggestReply, SERVER_URL } from './api'
 import { classifyGesture, type Gesture } from './gestures'
@@ -16,39 +19,63 @@ import { mountUi, setStatus, setTranscript } from './ui'
 // In the simulator the "G2 microphone" is your computer's microphone.
 
 const POLL_MS = 700 // new messages show within about a second
+const MENU_SMART = 1
+const MENU_VOICE = 2
 
 mountUi()
 const bridge = await waitForEvenAppBridge()
-
-const screen = new TextContainerProperty({
-  xPosition: 0,
-  yPosition: 0,
-  width: 576,
-  height: 288,
-  borderWidth: 0,
-  borderColor: 5,
-  paddingLength: 8,
-  containerID: 1,
-  containerName: 'main',
-  content: 'VoiceLens\n\nConnecting...',
-  isEventCapture: 1,
-})
-const created = await bridge.createStartUpPageContainer(
-  new CreateStartUpPageContainer({ containerTotalNum: 1, textObject: [screen] }),
-)
-if (created !== 0) setStatus('error', `createStartUpPageContainer failed: ${created}`)
 
 let items: Item[] = []
 let nav: Nav = initialNav(items)
 let shown = ''
 let online = false
 let smart = false
+let voiceOnly = false
 let chunks: Uint8Array[] = []
 let ticker: number | null = null
 
+function buildMenu(): MenuContainerProperty {
+  return new MenuContainerProperty({
+    menuItems: [
+      new MenuItemProperty({ itemID: MENU_SMART, itemName: smart ? 'Smart: ON' : 'Smart: OFF' }),
+      new MenuItemProperty({ itemID: MENU_VOICE, itemName: voiceOnly ? 'Filter: Voice' : 'Filter: All' }),
+    ],
+  })
+}
+
+function visibleItems(): Item[] {
+  return voiceOnly ? items.filter(i => i.kind === 'voice') : items
+}
+
+function makeTextContainer(content: string): TextContainerProperty {
+  return new TextContainerProperty({
+    xPosition: 0,
+    yPosition: 0,
+    width: 576,
+    height: 288,
+    borderWidth: 0,
+    borderColor: 5,
+    paddingLength: 8,
+    containerID: 1,
+    containerName: 'main',
+    content,
+    isEventCapture: 1,
+  })
+}
+
+const created = await bridge.createStartUpPageContainer(
+  new CreateStartUpPageContainer({ containerTotalNum: 1, textObject: [makeTextContainer('VoiceLens\n\nConnecting...')] }),
+)
+if (created !== 0) setStatus('error', `createStartUpPageContainer failed: ${created}`)
+
+// Register the menu via rebuild immediately after create — the SDK requires this
+await bridge.rebuildPageContainer(
+  new RebuildPageContainer({ containerTotalNum: 1, textObject: [makeTextContainer('VoiceLens\n\nConnecting...')], menuObject: buildMenu() }),
+)
+
 async function draw() {
   void reportUiState(SERVER_URL, nav)
-  const content = online ? render(nav, items, smart) : `VoiceLens\n\nCan't reach the VoiceLens server\n${SERVER_URL}\n\nStart it: server/run.py`
+  const content = online ? render(nav, visibleItems(), smart) : `VoiceLens\n\nCan't reach the VoiceLens server\n${SERVER_URL}\n\nStart it: server/run.py`
   if (content === shown) return
   shown = content
   setTranscript(content, '')
@@ -84,7 +111,6 @@ async function onTransition(prev: Nav, next: Nav) {
     void cancelReply(SERVER_URL, prev.reply.draftId) // double tap during the countdown
   }
   if (next.screen === 'message' && prev.screen !== 'message') {
-    // Kick off AI suggestion in the background; dispatch result when ready.
     if (next.selectedId !== null) {
       void suggestReply(SERVER_URL, next.selectedId).then(result => {
         dispatch({ type: 'suggest', suggestion: result.ok ? result.draft : null })
@@ -102,13 +128,30 @@ async function onTransition(prev: Nav, next: Nav) {
 
 function dispatch(input: Gesture | AppEvent) {
   const prev = nav
-  nav = reduce(nav, input, items)
+  nav = reduce(nav, input, visibleItems())
   if (nav.screen === 'exit') {
-    bridge.shutDownPageContainer(1) // the system shows its own confirmation dialog
+    bridge.shutDownPageContainer(1)
     nav = { ...nav, screen: 'inbox' }
   }
   void draw()
   void onTransition(prev, nav)
+}
+
+async function handleMenuClick(itemID: number) {
+  if (itemID === MENU_SMART) {
+    const next = !smart
+    await fetch(`${SERVER_URL}/smart-mode`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: next }) })
+    smart = next
+  } else if (itemID === MENU_VOICE) {
+    voiceOnly = !voiceOnly
+    nav = initialNav(visibleItems())
+  }
+  // Rebuild with updated menu labels; pass current content so display doesn't flicker
+  await bridge.rebuildPageContainer(
+    new RebuildPageContainer({ containerTotalNum: 1, textObject: [makeTextContainer(shown)], menuObject: buildMenu() }),
+  )
+  shown = '' // force draw() to push the latest render
+  await draw()
 }
 
 async function poll() {
@@ -119,7 +162,7 @@ async function poll() {
     const wasEmpty = items.length === 0
     items = latest.items
     smart = latest.smart
-    if (wasEmpty && nav.selectedId === null) nav = initialNav(items)
+    if (wasEmpty && nav.selectedId === null) nav = initialNav(visibleItems())
   }
   await draw()
 }
@@ -130,6 +173,8 @@ const unsubscribe = bridge.onEvenHubEvent(event => {
     if (nav.screen === 'recording') chunks.push(new Uint8Array(pcm))
     return
   }
+  const menuId = event.menuItemClickEvent?.itemID
+  if (menuId) { void handleMenuClick(menuId); return }
   const gesture = classifyGesture(event)
   if (gesture === null) return
   if (gesture === 'exit') { void bridge.audioControl(false); unsubscribe(); return }
